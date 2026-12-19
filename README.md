@@ -13,11 +13,19 @@ Dans Codex Remote, ouvre un dossier du VPS par dépôt, par exemple `~/projects/
 
 [Installer Project Pilot sur le VPS et reprendre un projet sur iPhone](docs/setup.md)
 
-## Boucle d’une étape
+## De la connexion à l’orchestration
 
 ```mermaid
 flowchart TD
-    A["Planification étape X"] --> B{"Validation du propriétaire"}
+    PC["PC · Terminal"] -->|SSH via Tailscale| TERM["VPS · Terminal tmux"]
+    PHONE["iPhone"] --> SSH["Termius"]
+    PHONE --> REMOTE["ChatGPT · Codex Remote"]
+    SSH -->|SSH via Tailscale| TERM
+    REMOTE -->|Relais sécurisé OpenAI| SERVER["VPS · Serveur Codex"]
+    TERM --> REPO["Project Pilot · Dossier du projet sur le VPS"]
+    SERVER --> REPO
+    REPO --> A["Planification étape X"]
+    A --> B{"Validation du propriétaire"}
     B -->|Correction| A
     B -->|GO| C["Orchestrateur"]
     C --> D["Worker X.A"]
