@@ -4,6 +4,11 @@ projects = "~/projects"
 engine = "codex"
 notifications = false
 
+# Réappliqué à chaque ouverture sur le serveur tmux dédié à Project Pilot.
+[tmux]
+mouse = true
+status = false
+
 [codex]
 # Option personnelle dans ~/.config/project-pilot/config.toml uniquement :
 # codex.yolo = true désactive le bac à sable et les confirmations de commandes
