@@ -10,7 +10,18 @@ NOTIFY = ROOT / 'scripts/notify.py'
 
 def settings():
     with (ROOT / 'config.toml').open('rb') as stream:
-        return tomllib.load(stream)
+        cfg = tomllib.load(stream)
+    # Une mise à jour du dépôt ne doit pas activer l'accès complet.
+    local = Path.home() / '.config/project-pilot/config.toml'
+    yolo = False
+    if local.is_file():
+        with local.open('rb') as stream:
+            codex = tomllib.load(stream).get('codex', {})
+        if not isinstance(codex, dict) or type(codex.get('yolo', False)) is not bool:
+            raise SystemExit(f'{local} : codex.yolo doit valoir true ou false')
+        yolo = codex.get('yolo', False)
+    cfg['codex']['yolo'] = yolo
+    return cfg
 
 
 def worker():
@@ -35,9 +46,12 @@ def command(cfg, engine, name, trees, mode):
         args = ['codex']
         if mode == 'open':
             args += ['resume', '--last']
-        args += ['--model', model, '-c', 'model_reasoning_effort=' + json.dumps(effort),
-                 '--sandbox', 'workspace-write', '--ask-for-approval', 'on-request',
-                 '--add-dir', str(trees)]
+        args += ['--model', model, '-c', 'model_reasoning_effort=' + json.dumps(effort)]
+        if p.get('yolo') is True:
+            args.append('--yolo')
+        else:
+            args += ['--sandbox', 'workspace-write', '--ask-for-approval', 'on-request',
+                     '--add-dir', str(trees)]
         if cfg['notifications']:
             args += ['-c', 'notify=' + json.dumps(alert)]
         if mode != 'open':
