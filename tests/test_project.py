@@ -62,6 +62,50 @@ class Pilot(unittest.TestCase):
         for bad in ['../bad','-test','a/b','a.b','xx;ls']:
             self.call('project','new',bad,fail=True)
 
+    def test_worker_regular_file_and_migration(self):
+        worker = self.home / '.codex/agents/worker.toml'
+        self.assertFalse(worker.is_symlink())
+        expected = worker.read_bytes()
+        data = self.home / '.local/share/project-pilot'
+        (data / 'worker.sha256').unlink()
+        legacy = data / 'worker.toml'
+        legacy.write_bytes(expected)
+        worker.unlink()
+        worker.symlink_to(legacy)
+        self.assertIn('project sync', sp.run(
+            ['project','new','demo'], env=self.env, cwd=self.home, text=True,
+            capture_output=True, timeout=10).stderr)
+        self.assertFalse(self.repo.exists())
+        self.call('project','sync')
+        self.call('project','sync')
+        self.assertFalse(worker.is_symlink())
+        self.assertEqual(legacy.read_bytes(), expected)
+        with os.fdopen(os.open(worker, os.O_RDONLY | os.O_NOFOLLOW), 'rb') as f:
+            self.assertEqual(f.read(), expected)
+        self.assertEqual(worker.stat().st_mode & 0o777, 0o600)
+
+    def test_worker_updates_and_foreign_link(self):
+        worker = self.home / '.codex/agents/worker.toml'
+        expected = worker.read_bytes()
+        # Publier une autre version du profil sans changer le dépôt de travail.
+        self.call('python3', '-c', """
+import runpy
+pilot = runpy.run_path('project')
+profile = pilot['settings']()['codex']
+profile['worker_effort'] = 'medium'
+pilot['install_worker'](pilot['codex_worker'](profile))
+""", cwd=ROOT)
+        self.assertEqual(tomllib.loads(worker.read_text())['model_reasoning_effort'], 'medium')
+        self.call('project','sync')
+        self.assertEqual(worker.read_bytes(), expected)
+        target = self.home / 'personal.toml'
+        target.write_bytes(expected)
+        worker.unlink()
+        worker.symlink_to(target)
+        self.call('project','sync',fail=True)
+        self.assertTrue(worker.is_symlink())
+        self.assertEqual(target.read_bytes(), expected)
+
     def init_repo(self):
         self.repo.mkdir(parents=True)
         self.git('init','-b','dev')
@@ -213,16 +257,45 @@ if 'has-session' in sys.argv:
             self.call('project', *cmd)
             return json.loads((self.home / 'argv').read_text())
         new = args('new','demo')
+        ui = settings().get('tmux', {})
+        opts = ['set-option', '-g', 'mouse', 'on' if ui.get('mouse', True) else 'off', ';',
+                'set-option', '-g', 'status', 'on' if ui.get('status', False) else 'off', ';']
+        self.assertEqual(new[:new.index('new-session')], ['-L','project-pilot','start-server',';',*opts])
+        self.assertNotIn('--yolo', new)
+        self.assertIn('workspace-write', new)
+        self.assertIn('on-request', new)
         self.assertIn('new-session',new)
         self.assertEqual(new[-1],'$project-init')
         self.assertEqual(new[new.index('-c')+1],str(self.repo))
         (self.home/'live').touch()
-        self.assertEqual(args('open','demo')[-3:],['attach-session','-t','=p-demo'])
+        self.assertEqual(args('open','demo'),['-L','project-pilot',*opts,'attach-session','-t','=p-demo'])
         (self.home/'live').unlink()
         self.assertIn('--last',args('open','demo'))
         self.assertIn('/project-init',args('new','other','--engine','claude'))
         self.assertIn('--continue',args('open','other'))
         self.assertEqual(args('start','demo')[-1],'$orchestrator')
+
+        local = self.home / '.config/project-pilot/config.toml'
+        local.parent.mkdir(parents=True, exist_ok=True)
+        local.write_text('codex.yolo = true\n')
+        for action, name in [('new','alpha'), ('start','demo'), ('open','demo')]:
+            with self.subTest(action=action):
+                launch = args(action, name)
+                self.assertEqual(launch.count('--yolo'), 1)
+                for flag in ('--sandbox', '--ask-for-approval', '--add-dir'):
+                    self.assertNotIn(flag, launch)
+                if action == 'open':
+                    self.assertIn('--last', launch)
+                else:
+                    self.assertEqual(launch[-1], '$project-init' if action == 'new' else '$orchestrator')
+        self.assertNotIn('--yolo', args('open','other'))
+        (self.home/'live').touch()
+        self.assertEqual(args('open','demo')[-3:], ['attach-session','-t','=p-demo'])
+        (self.home/'live').unlink()
+        local.write_text('codex.yolo = false\n')
+        self.assertIn('workspace-write', args('open','demo'))
+        local.write_text('codex.yolo = "false"\n')
+        self.call('project','start','demo',fail=True)
 
     @unittest.skipUnless(shutil.which('tmux') and shutil.which('script'), 'tmux + script')
     def test_real_tmux(self):
@@ -249,6 +322,9 @@ exec sleep 30
             sp.run(['tmux','-L','project-pilot','kill-server'],env=self.env,capture_output=True)
         self.addCleanup(cleanup)
         launch('new demo')
+        for key, default in [('mouse', True), ('status', False)]:
+            enabled = settings().get('tmux', {}).get(key, default)
+            self.assertEqual(tmux('show-options','-gv',key), 'on' if enabled else 'off')
         launch('new other --engine claude')
         self.assertIn('demo ● active',self.call('project','list'))
         self.assertIn('other ● active',self.call('project','list'))

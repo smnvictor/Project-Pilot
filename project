@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Petit lanceur Linux. Une session de terminal nommée par projet."""
 import argparse
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -17,6 +18,7 @@ HOME = Path.home()
 CODEX = Path(os.environ.get('CODEX_HOME', HOME / '.codex')).expanduser()
 CLAUDE = Path(os.environ.get('CLAUDE_CONFIG_DIR', HOME / '.claude')).expanduser()
 DATA = HOME / '.local/share/project-pilot'
+WORKER = CODEX / 'agents/worker.toml'
 TMUX = ['tmux', '-L', 'project-pilot']
 NAME = r'[A-Za-z0-9][A-Za-z0-9_-]{0,62}'
 
@@ -30,11 +32,29 @@ def write(path, content):
 
 def links():
     yield HOME / '.local/bin/project', ROOT / 'project'
-    yield CODEX / 'agents/worker.toml', DATA / 'worker.toml'
     for folder in sorted((ROOT / 'skills').iterdir()):
         if (folder / 'SKILL.md').is_file():
             for base in (HOME / '.agents', CLAUDE):
                 yield base / 'skills' / folder.name, folder
+
+
+def install_worker(content):
+    # Codex peut lister un rôle lié puis refuser de le lire au lancement.
+    # Remplacer uniquement notre ancien lien, sans toucher à sa cible.
+    receipt = DATA / 'worker.sha256'
+    if WORKER.is_symlink():
+        if WORKER.readlink() != DATA / 'worker.toml':
+            sys.exit(f'Conflit, lien externe conservé : {WORKER}')
+    elif WORKER.exists():
+        if not WORKER.is_file():
+            sys.exit(f'Conflit, chemin conservé : {WORKER}')
+        current = WORKER.read_bytes()
+        if current != content.encode() and not (
+            receipt.is_file() and receipt.read_text().strip() == hashlib.sha256(current).hexdigest()
+        ):
+            sys.exit(f'Conflit, profil personnalisé conservé : {WORKER}')
+    write(WORKER, content)
+    write(receipt, hashlib.sha256(content.encode()).hexdigest() + '\n')
 
 
 def sync(cfg):
@@ -42,7 +62,7 @@ def sync(cfg):
     for dst, src in files:
         if os.path.lexists(dst) and not (dst.is_symlink() and dst.resolve() == src.resolve()):
             sys.exit(f'Conflit, aucun remplacement automatique de {dst}')
-    write(DATA / 'worker.toml', codex_worker(cfg['codex']))
+    install_worker(codex_worker(cfg['codex']))
     for dst, src in files:
         dst.parent.mkdir(parents=True, exist_ok=True)
         if not dst.is_symlink():
@@ -66,10 +86,18 @@ def run(cfg, root, args):
     if folder.is_symlink():
         sys.exit('Répertoire projet symbolique refusé.')
     session = 'p-' + name
+    # Une seule invocation, limitée au serveur tmux de Project Pilot.
+    ui = cfg.get('tmux', {})
+    options = []
+    for key, default in [('mouse', True), ('status', False)]:
+        value = ui.get(key, default)
+        if not isinstance(value, bool):
+            sys.exit(f'tmux.{key} doit valoir true ou false')
+        options += ['set-option', '-g', key, 'on' if value else 'off', ';']
     if sp.run(TMUX + ['has-session', '-t', '=' + session], stderr=sp.DEVNULL).returncode == 0:
         if args.action != 'open':
             sys.exit('Session active. Utiliser project open ' + name)
-        os.execvp('tmux', TMUX + ['attach-session', '-t', '=' + session])
+        os.execvp('tmux', TMUX + options + ['attach-session', '-t', '=' + session])
 
     profile = DATA / 'projects' / name / 'engine'
     engine = args.engine or (profile.read_text().strip() if profile.exists() else cfg['engine'])
@@ -77,8 +105,7 @@ def run(cfg, root, args):
         sys.exit('Choisir codex ou claude.')
     require(engine)
     if engine == 'codex':
-        role = CODEX / 'agents/worker.toml'
-        if not role.is_file() or role.read_text() != codex_worker(cfg['codex']):
+        if WORKER.is_symlink() or not WORKER.is_file() or WORKER.read_text() != codex_worker(cfg['codex']):
             sys.exit('Exécuter project sync pour actualiser le worker.')
     if args.action == 'new':
         if folder.exists() or profile.exists():
@@ -93,7 +120,8 @@ def run(cfg, root, args):
     argv = command(cfg, engine, name, trees, args.action)
     write(profile, engine + '\n')
     # tmux exécute directement argv, sans interpolation du prompt par un shell.
-    os.execvp('tmux', TMUX + ['new-session', '-s', session, '-c', str(folder),
+    os.execvp('tmux', TMUX + ['start-server', ';', *options,
+                              'new-session', '-s', session, '-c', str(folder),
                               '-e', 'PATH=' + os.environ['PATH'], *argv])
 
 

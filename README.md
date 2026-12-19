@@ -2,9 +2,9 @@
 
 Un projet, une conversation principale, plusieurs missions en parallèle. Le VPS héberge les dépôts et les terminaux. Depuis ton PC ou ton iPhone, connecte-toi au même compte Linux par SSH via Tailscale. Tu peux reprendre le travail sans laisser le PC allumé.
 
-**Codex CLI** utilise par défaut GPT-6.3 Astra High pour l’orchestrateur et tous les workers. **Claude Code** est une alternative avec un accès Anthropic et des modèles distincts. Les deux utilisent les mêmes instructions. Tout se règle dans [config.toml](config.toml).
+**Codex CLI** utilise par défaut GPT-6.3 Astra High pour l’orchestrateur et tous les workers. **Claude Code** est une alternative avec un accès Anthropic et des modèles distincts. Les deux utilisent les mêmes instructions. Les modèles, le moteur et l’affichage tmux se règlent dans [config.toml](config.toml).
 
-[Installer Project Pilot et tester la reprise PC → iPhone](docs/setup.md)
+[Installer Project Pilot sur le VPS et reprendre un projet sur iPhone](docs/setup.md)
 
 ## Boucle d’une étape
 
@@ -51,15 +51,6 @@ Chaque worker pousse sa branche depuis son worktree. L’orchestrateur intègre 
 - [Règles](workflow/rules.md), [délégation](workflow/dispatch.md), [intégration](workflow/integration.md) et [worker unique](agents/worker.md) peuvent évoluer séparément. [engines.py](engines.py) adapte les options des deux clients. Les modules sont des instructions, sans service supplémentaire à exploiter.
 - Ajuste `model`, `effort`, `worker_model` et `worker_effort` par moteur dans [config.toml](config.toml). Le moteur par défaut sert aux nouveaux projets. Aucune bascule automatique. Exécute `project sync` puis relance les clients concernés après avoir terminé le travail en cours. Les modèles et capacités réellement utilisables dépendent du client et du compte.
 - Ajoute un dossier `skills/nom/SKILL.md` puis lance `project sync`. Pour un plugin, utilise le gestionnaire natif du moteur. Conserve les instructions partagées ici et les identifiants hors Git. Les plugins spécifiques à un client ne se convertissent pas automatiquement.
-- Les profils et skills guident le modèle. Les permissions natives restent applicables, y compris pour Git et le réseau. Les worktrees isolent les écritures Git, pas les secrets du compte Linux. Fais confiance seulement aux dépôts et extensions vérifiés.
-
-</details>
-
-<details>
-<summary>Notifications iPhone facultatives</summary>
-
-Avec un accès [Pushover](https://pushover.net/api), crée hors Git `~/.config/project-pilot/pushover.json` avec les champs JSON `user` et `token`, lisible uniquement par toi (mode 600). Active `notifications = true` dans config.toml et relance le client. Le script [notify.py](scripts/notify.py) filtre les fins de tour Codex et les hooks Stop de Claude. Il transmet uniquement un libellé générique, sans nom de dépôt ni extrait de réponse.
-
-Un marqueur final isolé déclenche l’alerte correspondante. `[REVIEW]` indique le bilan, `[CONSENT]` un accord à donner, `[BLOCKED]` un blocage et `[DONE]` la clôture du projet. Les demandes natives du terminal en milieu de tour ne sont pas couvertes. Une alerte manquée ne vaut jamais accord. L’activation remplace le réglage notify Codex pour les sessions lancées par cet outil.
+- Le guide active le mode YOLO pour Codex dans `~/.config/project-pilot/config.toml`. Sur un VPS isolé, réserve le compte `pilot` aux projets de confiance. Les workers partagent ses droits et ont accès à ses secrets. Les accords prévus par les règles restent des consignes données aux agents.
 
 </details>

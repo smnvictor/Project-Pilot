@@ -42,10 +42,11 @@ Exclure de Git et des contextes de build secrets, exports privés, données sens
 
 ## Communication
 
-Français direct et synthétique. Décisions et écarts en premier. Répondre aux questions ponctuelles sans perdre le fil. Référencer les preuves accessibles au lieu de les recopier. Pas de recherches ou vérifications répétitives sans apport. Pour les alertes facultatives, seul l'orchestrateur termine sa réponse par une ligne isolée si applicable.
+Français direct et synthétique. Décisions et écarts en premier. Répondre aux questions ponctuelles sans perdre le fil. Référencer les preuves accessibles au lieu de les recopier. Pas de recherches ou vérifications répétitives sans apport. Quand une décision est attendue ou que le projet est terminé, seul l’orchestrateur indique le statut sur la dernière ligne.
+
 - [CONSENT] accord précis nécessaire, notamment sur les documents
 - [REVIEW] bilan prêt pour validation
 - [BLOCKED] intervention indispensable
 - [DONE] projet terminé et clôture confirmée
 
-Un seul marqueur, aucun pour une réponse ordinaire. Ne jamais traiter la réception d'une alerte comme une autorisation.
+Utiliser un seul marqueur. L’omettre pour une réponse ordinaire. Un statut ne vaut jamais autorisation.
