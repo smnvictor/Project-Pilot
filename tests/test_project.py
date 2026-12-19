@@ -257,6 +257,10 @@ if 'has-session' in sys.argv:
             self.call('project', *cmd)
             return json.loads((self.home / 'argv').read_text())
         new = args('new','demo')
+        ui = settings().get('tmux', {})
+        opts = ['set-option', '-g', 'mouse', 'on' if ui.get('mouse', True) else 'off', ';',
+                'set-option', '-g', 'status', 'on' if ui.get('status', False) else 'off', ';']
+        self.assertEqual(new[:new.index('new-session')], ['-L','project-pilot','start-server',';',*opts])
         self.assertNotIn('--yolo', new)
         self.assertIn('workspace-write', new)
         self.assertIn('on-request', new)
@@ -264,7 +268,7 @@ if 'has-session' in sys.argv:
         self.assertEqual(new[-1],'$project-init')
         self.assertEqual(new[new.index('-c')+1],str(self.repo))
         (self.home/'live').touch()
-        self.assertEqual(args('open','demo')[-3:],['attach-session','-t','=p-demo'])
+        self.assertEqual(args('open','demo'),['-L','project-pilot',*opts,'attach-session','-t','=p-demo'])
         (self.home/'live').unlink()
         self.assertIn('--last',args('open','demo'))
         self.assertIn('/project-init',args('new','other','--engine','claude'))
@@ -318,6 +322,9 @@ exec sleep 30
             sp.run(['tmux','-L','project-pilot','kill-server'],env=self.env,capture_output=True)
         self.addCleanup(cleanup)
         launch('new demo')
+        for key, default in [('mouse', True), ('status', False)]:
+            enabled = settings().get('tmux', {}).get(key, default)
+            self.assertEqual(tmux('show-options','-gv',key), 'on' if enabled else 'off')
         launch('new other --engine claude')
         self.assertIn('demo ● active',self.call('project','list'))
         self.assertIn('other ● active',self.call('project','list'))
