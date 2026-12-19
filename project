@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Petit lanceur Linux. Une session de terminal nommée par projet."""
+import argparse
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess as sp
+import sys
+import tempfile
+
+import reports
+
+from engines import ROOT, codex_worker, command, settings
+
+HOME = Path.home()
+CODEX = Path(os.environ.get('CODEX_HOME', HOME / '.codex')).expanduser()
+CLAUDE = Path(os.environ.get('CLAUDE_CONFIG_DIR', HOME / '.claude')).expanduser()
+DATA = HOME / '.local/share/project-pilot'
+TMUX = ['tmux', '-L', 'project-pilot']
+NAME = r'[A-Za-z0-9][A-Za-z0-9_-]{0,62}'
+
+
+def write(path, content):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile('w', dir=path.parent, delete=False) as f:
+        f.write(content)
+    os.replace(f.name, path)
+
+
+def links():
+    yield HOME / '.local/bin/project', ROOT / 'project'
+    yield CODEX / 'agents/worker.toml', DATA / 'worker.toml'
+    for folder in sorted((ROOT / 'skills').iterdir()):
+        if (folder / 'SKILL.md').is_file():
+            for base in (HOME / '.agents', CLAUDE):
+                yield base / 'skills' / folder.name, folder
+
+
+def sync(cfg):
+    files = list(links())
+    for dst, src in files:
+        if os.path.lexists(dst) and not (dst.is_symlink() and dst.resolve() == src.resolve()):
+            sys.exit(f'Conflit, aucun remplacement automatique de {dst}')
+    write(DATA / 'worker.toml', codex_worker(cfg['codex']))
+    for dst, src in files:
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if not dst.is_symlink():
+            dst.symlink_to(src)
+    print('Liens et profil worker synchronisés. Relancer les clients pour les recharger.')
+
+
+def require(binary):
+    if not shutil.which(binary):
+        sys.exit(f'Commande introuvable : {binary}')
+
+
+def run(cfg, root, args):
+    name = args.name
+    if not re.fullmatch(NAME, name):
+        sys.exit('Nom de projet invalide (lettres ASCII, chiffres, _ et -).')
+    require('tmux')
+    if os.getenv('TMUX'):
+        sys.exit('Détache le terminal avec Ctrl-b puis d avant de changer de projet.')
+    folder = root / name
+    if folder.is_symlink():
+        sys.exit('Répertoire projet symbolique refusé.')
+    session = 'p-' + name
+    if sp.run(TMUX + ['has-session', '-t', '=' + session], stderr=sp.DEVNULL).returncode == 0:
+        if args.action != 'open':
+            sys.exit('Session active. Utiliser project open ' + name)
+        os.execvp('tmux', TMUX + ['attach-session', '-t', '=' + session])
+
+    profile = DATA / 'projects' / name / 'engine'
+    engine = args.engine or (profile.read_text().strip() if profile.exists() else cfg['engine'])
+    if engine not in ('codex', 'claude'):
+        sys.exit('Choisir codex ou claude.')
+    require(engine)
+    if engine == 'codex':
+        role = CODEX / 'agents/worker.toml'
+        if not role.is_file() or role.read_text() != codex_worker(cfg['codex']):
+            sys.exit('Exécuter project sync pour actualiser le worker.')
+    if args.action == 'new':
+        if folder.exists() or profile.exists():
+            sys.exit('Projet déjà connu. Utiliser open ou start.')
+        folder.mkdir(parents=True)
+    elif not folder.is_dir():
+        sys.exit('Projet inconnu. Utiliser project new ou cloner le dépôt.')
+    trees = root / '.worktrees' / name
+    trees.mkdir(parents=True, exist_ok=True)
+    if trees.resolve() != trees:
+        sys.exit('Racine de worktrees symbolique refusée.')
+    argv = command(cfg, engine, name, trees, args.action)
+    write(profile, engine + '\n')
+    # tmux exécute directement argv, sans interpolation du prompt par un shell.
+    os.execvp('tmux', TMUX + ['new-session', '-s', session, '-c', str(folder),
+                              '-e', 'PATH=' + os.environ['PATH'], *argv])
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    subs = parser.add_subparsers(dest='action', required=True)
+    for action, desc in [('new','initialiser un projet'), ('open','retrouver la session'),
+                          ('start','nouvelle conversation sur un dépôt existant')]:
+        sub = subs.add_parser(action, help=desc)
+        sub.add_argument('name')
+        if action != 'open':
+            sub.add_argument('--engine', choices=['codex','claude'])
+        else:
+            sub.set_defaults(engine=None)
+    subs.add_parser('list', help='lister les dossiers et les sessions')
+    subs.add_parser('sync', help='installer ou actualiser les liens et le worker')
+    split = subs.add_parser('split', help='depuis dev, créer les worktrees de la phase')
+    split.add_argument('missions', nargs='+')
+    reports.arguments(subs)
+    args = parser.parse_args()
+    cfg = settings()
+    root = Path(cfg['projects']).expanduser().resolve()
+    if args.action == 'sync':
+        sync(cfg)
+    elif args.action == 'list':
+        require('tmux')
+        live = sp.run(TMUX + ['list-sessions', '-F', '#{session_name}'],
+                      capture_output=True, text=True).stdout.splitlines()
+        for p in sorted(root.glob('*')):
+            if p.is_dir() and re.fullmatch(NAME, p.name):
+                print(p.name, '● active' if 'p-' + p.name in live else '○ dossier')
+    elif args.action == 'report':
+        reports.run(args)
+    elif args.action == 'split':
+        from worktrees import prepare
+        prepare(root, args.missions)
+    else:
+        run(cfg, root, args)
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, ValueError, sp.CalledProcessError, KeyError) as err:
+        sys.exit(str(err))

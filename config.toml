@@ -1,0 +1,18 @@
+# Configuration commune. Après changement, exécuter project sync et relancer
+# les clients concernés. Une session tmux déjà active conserve ses paramètres.
+projects = "~/projects"
+engine = "codex"
+notifications = false
+
+[codex]
+model = "gpt-6.3-astra"
+effort = "high"
+worker_model = "gpt-6.3-astra"
+worker_effort = "high"
+
+# Profil optionnel, accès Anthropic distinct, sans bascule automatique.
+[claude]
+model = "sonnet"
+effort = "high"
+worker_model = "inherit"
+worker_effort = "high"

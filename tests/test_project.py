@@ -1,0 +1,279 @@
+import json
+import os
+from pathlib import Path
+import shutil
+import socket
+import subprocess as sp
+import tempfile
+import time
+import tomllib
+import unittest
+
+from engines import ROOT, settings, command
+from scripts.notify import event
+
+
+class Pilot(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.home = Path(tmp.name)
+        self.base = self.home / 'projects'
+        self.bin = self.home / '.local/bin'
+        self.env = dict(HOME=tmp.name, CODEX_HOME=str(self.home / '.codex'),
+                        TMUX_TMPDIR=tmp.name, TERM='xterm-256color',
+                        PATH=f'{self.bin}:' + os.environ['PATH'],
+                        GIT_CONFIG_NOSYSTEM='1', LC_ALL='C.UTF-8')
+        self.call(ROOT / 'project', 'sync')
+        self.repo = self.base / 'demo'
+
+    def call(self, *args, cwd=None, fail=False):
+        result = sp.run(args, env=self.env, cwd=cwd or self.home,
+                        capture_output=True, text=True, timeout=10)
+        self.assertEqual(bool(result.returncode), fail, result.stderr + result.stdout)
+        return result.stdout.strip()
+
+    def git(self, *args, cwd=None):
+        return self.call('git', *args, cwd=cwd or self.repo)
+
+    def test_config(self):
+        self.call('project','sync')
+        spec = tomllib.loads((self.home / '.codex/agents/worker.toml').read_text())
+        self.assertEqual(spec['model'], settings()['codex']['worker_model'])
+        self.assertEqual(spec['model_reasoning_effort'], settings()['codex']['worker_effort'])
+        for folder in ['.agents','.claude']:
+            for skill in ['project-init','orchestrator']:
+                self.assertTrue((self.home / folder / 'skills' / skill / 'rules.md').is_file())
+        args = command(settings(), 'claude','demo',self.home,'new')
+        self.assertEqual(args[-1],'/project-init')
+        self.assertEqual(json.loads(args[args.index('--agents')+1])['worker']['prompt'],
+                         spec['developer_instructions'])
+        self.assertIn('--continue',command(settings(),'claude','demo',self.home,'open'))
+        args = command(settings(),'codex','demo',self.home,'open')
+        self.assertEqual(args[1:3],['resume','--last'])
+        self.assertNotIn('--dangerously-bypass-approvals-and-sandbox',args)
+
+    def test_protect_user_files(self):
+        worker = self.home / '.codex/agents/worker.toml'
+        worker.unlink()
+        worker.write_text('custom')
+        self.call('project','sync',fail=True)
+        self.assertEqual(worker.read_text(),'custom')
+        for bad in ['../bad','-test','a/b','a.b','xx;ls']:
+            self.call('project','new',bad,fail=True)
+
+    def init_repo(self):
+        self.repo.mkdir(parents=True)
+        self.git('init','-b','dev')
+        self.git('config','user.name','Test')
+        self.git('config','user.email','test@localhost')
+        self.git('commit','--allow-empty','-m','Initial')
+        self.git('branch','main')
+        self.git('init','--bare',str(self.home / 'origin.git'))
+        self.git('remote','add','origin',str(self.home / 'origin.git'))
+        self.git('push','origin','dev','main')
+
+    def test_git_roundtrip(self):
+        self.init_repo()
+        self.call('project','split','2.A','2.B',cwd=self.repo)
+        for label in ('2.A','2.B'):
+            tree = self.base / '.worktrees/demo' / label
+            self.assertEqual(self.git('branch','--show-current',cwd=tree),'worker/'+label)
+            (tree / label).write_text('ok')
+            self.git('add',label,cwd=tree)
+            self.git('commit','-m',label,cwd=tree)
+            self.git('push','origin','HEAD',cwd=tree)
+            self.assertFalse((self.repo / label).exists())
+        self.assertEqual(self.git('rev-parse','main'),self.git('rev-parse','dev'))
+        for label in ('2.A','2.B'):
+            self.git('merge','--no-edit','origin/worker/'+label)
+        self.git('push','origin','dev')
+        self.assertNotEqual(self.git('rev-parse','origin/main'),self.git('rev-parse','origin/dev'))
+        self.assertEqual(self.git('rev-parse','main'),self.git('rev-parse','origin/main'))
+        self.assertEqual(self.git('rev-parse','dev'),self.git('ls-remote','origin','refs/heads/dev').split()[0])
+
+    def test_conflict_stays_on_dev(self):
+        self.init_repo()
+        self.call('project','split','1.A','1.B',cwd=self.repo)
+        for label in ('1.A','1.B'):
+            tree = self.base / '.worktrees/demo' / label
+            (tree / 'shared').write_text(label)
+            self.git('add','shared',cwd=tree)
+            self.git('commit','-m',label,cwd=tree)
+        self.git('merge','--no-edit','worker/1.A')
+        self.call('git','merge','--no-edit','worker/1.B',cwd=self.repo,fail=True)
+        self.assertIn('shared',self.git('diff','--name-only','--diff-filter=U'))
+        self.call('project','split','2.A',cwd=self.repo,fail=True)
+        (self.repo/'shared').write_text('1.A and 1.B')
+        self.git('add','shared')
+        self.git('commit','-m','Reconcile both missions')
+        self.git('push','origin','dev')
+        self.assertEqual(self.git('show','origin/dev:shared'),'1.A and 1.B')
+        self.assertEqual(self.git('rev-parse','main'),self.git('rev-parse','origin/main'))
+
+    def test_split_rejects(self):
+        self.init_repo()
+        for bad in [('1.A','1.A'),('1.A','2.x'),('../test',)]:
+            self.call('project','split',*bad,cwd=self.repo,fail=True)
+        self.assertFalse((self.base / '.worktrees').exists())
+        self.git('switch','main')
+        self.call('project','split','1.A',cwd=self.repo,fail=True)
+        self.git('switch','dev')
+        (self.repo / 'unrelated').write_text('preserve')
+        self.call('project','split','1.A',cwd=self.repo,fail=True)
+        self.assertEqual((self.repo / 'unrelated').read_text(),'preserve')
+
+    def reports_setup(self):
+        self.init_repo()
+        (self.repo / 'docs/temp').mkdir(parents=True)
+        (self.repo / '.git/info/exclude').write_text(
+            '/docs/temp/[0-9]*.[A-Z].md\n/data/research/[0-9]*.[A-Z]/READY.json\n')
+        (self.repo/'prototype.py').write_text('pass')
+
+    def report(self, *args, fail=False):
+        return self.call('project','report',*args,cwd=self.repo,fail=fail)
+
+    def publish(self, mission):
+        path = self.repo / 'docs/temp' / (mission + '.md')
+        path.write_text('Texte de ' + mission)
+        self.report('ready',mission,'--recommend','option A','--prototype','prototype.py')
+        lines = self.report('show',mission).splitlines()
+        self.assertEqual(lines[1],path.read_text())
+        data = json.loads(lines[0])
+        self.assertEqual(data['prototypes'],['prototype.py'])
+        return mission + '=' + data['sha256']
+
+    def test_scoped_cleanup(self):
+        self.reports_setup()
+        a,b = self.publish('3.A'),self.publish('3.B')
+        later = self.publish('4.A')
+        note = self.repo / 'docs/temp/personal.md'
+        note.write_text('keep')
+        self.report('ready','3.A','--recommend','overwrite',fail=True)
+        self.report('close','3','--read',a,'--read',later,fail=True)
+        self.report('close','3','--read',a,'--read','3.B=wrong',fail=True)
+        self.assertTrue(self.report('show','3.A'))
+        self.report('close','3','--read',a)
+        self.assertFalse((self.repo/'docs/temp/3.A.md').exists())
+        self.assertFalse((self.repo/'data/research/3.A/READY.json').exists())
+        self.assertTrue(self.report('show','3.B'))
+        self.assertTrue(self.report('show','4.A'))
+        self.assertEqual(note.read_text(),'keep')
+        self.assertTrue((self.repo/'prototype.py').exists())
+        self.report('close','3','--read',b)
+
+    def test_changed_and_tracked_report(self):
+        self.reports_setup()
+        ack = self.publish('2.A')
+        path = self.repo/'docs/temp/2.A.md'
+        path.write_text('modified')
+        self.report('show','2.A',fail=True)
+        self.report('close','2','--read',ack,fail=True)
+        self.assertEqual(path.read_text(),'modified')
+        path.write_text('Texte de 2.A')
+        self.git('add','-f','docs/temp/2.A.md')
+        self.report('close','2','--read',ack,fail=True)
+        self.assertTrue(path.exists())
+
+    def test_report_links_and_exclusions(self):
+        self.reports_setup()
+        path = self.repo / 'docs/temp/1.A.md'
+        path.symlink_to(self.repo / 'prototype.py')
+        self.report('ready','1.A','--recommend','x',fail=True)
+        path.unlink()
+        path.write_text('draft')
+        (self.repo/'.git/info/exclude').write_text('')
+        self.report('ready','1.A','--recommend','x',fail=True)
+        self.report('show','../1.A',fail=True)
+        self.assertFalse((self.repo/'data/research/1.A/READY.json').exists())
+
+    def test_alert_filter(self):
+        codex = {'type':'agent-turn-complete','last-assistant-message':'secret\n[CONSENT]'}
+        self.assertEqual(event(codex),'Accord demandé')
+        self.assertIsNone(event({**codex,'agent_id':'subagent'}))
+        self.assertIsNone(event({**codex,'last-assistant-message':'[DONE] no'}))
+        self.assertEqual(event({'hook_event_name':'Stop','last_assistant_message':'[DONE]'}),
+                         'Projet terminé')
+        self.assertIsNone(event({'hook_event_name':'SubagentStop','last_assistant_message':'[DONE]'}))
+
+    def test_tmux_argv(self):
+        tool = self.bin / 'tmux'
+        tool.write_text("""#!/usr/bin/env python3
+from pathlib import Path
+import sys, json
+home = Path.home()
+if 'has-session' in sys.argv:
+    sys.exit(0 if (home / 'live').exists() else 1)
+(home / 'argv').write_text(json.dumps(sys.argv[1:]))
+""")
+        tool.chmod(0o700)
+        for engine in ('codex', 'claude'):
+            (self.bin / engine).symlink_to('/bin/false')
+        def args(*cmd):
+            self.call('project', *cmd)
+            return json.loads((self.home / 'argv').read_text())
+        new = args('new','demo')
+        self.assertIn('new-session',new)
+        self.assertEqual(new[-1],'$project-init')
+        self.assertEqual(new[new.index('-c')+1],str(self.repo))
+        (self.home/'live').touch()
+        self.assertEqual(args('open','demo')[-3:],['attach-session','-t','=p-demo'])
+        (self.home/'live').unlink()
+        self.assertIn('--last',args('open','demo'))
+        self.assertIn('/project-init',args('new','other','--engine','claude'))
+        self.assertIn('--continue',args('open','other'))
+        self.assertEqual(args('start','demo')[-1],'$orchestrator')
+
+    @unittest.skipUnless(shutil.which('tmux') and shutil.which('script'), 'tmux + script')
+    def test_real_tmux(self):
+        try:
+            socket.socket(socket.AF_UNIX).close()
+        except PermissionError:
+            self.skipTest("Sockets Unix interdits par l’hôte")
+        # Pseudo-terminal et tmux réels, CLI simulés pour éviter tout appel facturé.
+        fake = """#!/bin/sh
+printf '%s %s\\n' "$PWD" "$*" | tr '\\n' ' ' >> "$HOME/calls"
+echo >> "$HOME/calls"
+sleep 0.1
+tmux detach-client -s "$(tmux display-message -p '#S')"
+exec sleep 30
+"""
+        for cli in ['codex','claude']:
+            (self.bin / cli).write_text(fake)
+            (self.bin / cli).chmod(0o700)
+        def tmux(*args):
+            return self.call('tmux','-L','project-pilot',*args)
+        def launch(args):
+            self.call('script','-qec','project '+args,'/dev/null')
+        def cleanup():
+            sp.run(['tmux','-L','project-pilot','kill-server'],env=self.env,capture_output=True)
+        self.addCleanup(cleanup)
+        launch('new demo')
+        launch('new other --engine claude')
+        self.assertIn('demo ● active',self.call('project','list'))
+        self.assertIn('other ● active',self.call('project','list'))
+        self.call('project','new','demo',fail=True)
+        pid = tmux('display-message','-p','-t','p-demo','#{pane_pid}')
+        proc = sp.Popen(['script','-qec','project open demo','/dev/null'],env=self.env,
+                        stdin=sp.PIPE,stdout=sp.DEVNULL,stderr=sp.DEVNULL)
+        try:
+            for _ in range(100):
+                if tmux('list-clients','-t','p-demo'):
+                    break
+                time.sleep(.04)
+            else:
+                self.fail('La reconnexion a échoué')
+            self.assertEqual(pid,tmux('display-message','-p','-t','p-demo','#{pane_pid}'))
+            tmux('detach-client','-s','p-demo')
+            self.assertEqual(proc.wait(timeout=4),0)
+        finally:
+            proc.stdin.close()
+            if proc.poll() is None:
+                proc.kill()
+                proc.wait()
+        tmux('kill-session','-t','p-demo')
+        launch('open demo')
+        calls=(self.home / 'calls').read_text().splitlines()
+        self.assertIn('$project-init',calls[0])
+        self.assertIn('/project-init',calls[1])
+        self.assertIn('resume --last',calls[-1])
