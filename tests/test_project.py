@@ -213,6 +213,9 @@ if 'has-session' in sys.argv:
             self.call('project', *cmd)
             return json.loads((self.home / 'argv').read_text())
         new = args('new','demo')
+        self.assertNotIn('--yolo', new)
+        self.assertIn('workspace-write', new)
+        self.assertIn('on-request', new)
         self.assertIn('new-session',new)
         self.assertEqual(new[-1],'$project-init')
         self.assertEqual(new[new.index('-c')+1],str(self.repo))
@@ -223,6 +226,28 @@ if 'has-session' in sys.argv:
         self.assertIn('/project-init',args('new','other','--engine','claude'))
         self.assertIn('--continue',args('open','other'))
         self.assertEqual(args('start','demo')[-1],'$orchestrator')
+
+        local = self.home / '.config/project-pilot/config.toml'
+        local.parent.mkdir(parents=True, exist_ok=True)
+        local.write_text('codex.yolo = true\n')
+        for action, name in [('new','alpha'), ('start','demo'), ('open','demo')]:
+            with self.subTest(action=action):
+                launch = args(action, name)
+                self.assertEqual(launch.count('--yolo'), 1)
+                for flag in ('--sandbox', '--ask-for-approval', '--add-dir'):
+                    self.assertNotIn(flag, launch)
+                if action == 'open':
+                    self.assertIn('--last', launch)
+                else:
+                    self.assertEqual(launch[-1], '$project-init' if action == 'new' else '$orchestrator')
+        self.assertNotIn('--yolo', args('open','other'))
+        (self.home/'live').touch()
+        self.assertEqual(args('open','demo')[-3:], ['attach-session','-t','=p-demo'])
+        (self.home/'live').unlink()
+        local.write_text('codex.yolo = false\n')
+        self.assertIn('workspace-write', args('open','demo'))
+        local.write_text('codex.yolo = "false"\n')
+        self.call('project','start','demo',fail=True)
 
     @unittest.skipUnless(shutil.which('tmux') and shutil.which('script'), 'tmux + script')
     def test_real_tmux(self):
