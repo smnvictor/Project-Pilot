@@ -5,6 +5,10 @@ engine = "codex"
 notifications = false
 
 [codex]
+# Option personnelle dans ~/.config/project-pilot/config.toml uniquement :
+# codex.yolo = true désactive le bac à sable et les confirmations de commandes
+# pour les lancements Codex de Project Pilot et leurs sous-agents.
+# Par défaut ou avec false, les permissions restent limitées. Relancer Codex après modification.
 model = "gpt-6.3-astra"
 effort = "high"
 worker_model = "gpt-6.3-astra"
