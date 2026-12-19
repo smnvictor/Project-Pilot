@@ -186,7 +186,7 @@ cd ~/tools/project-pilot
 ./scripts/install.sh
 ```
 
-## 16. VPS · pilot — Activer le mode YOLO pour l’orchestrateur Codex et tous ses sous-agents
+## 16. VPS · pilot — Activer le mode YOLO pour les lancements Codex via `project` et leurs sous-agents
 
 **À exécuter sur un VPS isolé.** Les agents pourront lire les secrets de `pilot`, modifier ses fichiers et accéder au réseau sans confirmation de commande.
 
@@ -194,6 +194,17 @@ cd ~/tools/project-pilot
 mkdir -p ~/.config/project-pilot
 (set -C; printf '%s\n' 'codex.yolo = true' > ~/.config/project-pilot/config.toml)
 ```
+
+## Choisir son accès depuis l’iPhone
+
+- [Termius](#termius) pour utiliser le même terminal tmux que sur PC. Suivre les étapes 17 à 23.
+- [Codex Remote](#codex-remote) pour piloter Codex dans l’app ChatGPT. Passer directement à la section B. La configuration se fait depuis le PC ou une session SSH déjà ouverte.
+
+Garder un seul orchestrateur actif par projet.
+
+<a id="termius"></a>
+
+## A. Termius et Tailscale
 
 ## 17. VPS · pilot — Remplacer `MonProjet` par le nom du projet et lancer le cadrage
 
@@ -272,7 +283,75 @@ project open MonProjet
 
 ### Si Termius propose les notifications de fin de tâche, les autoriser sur l’iPhone
 
-## 24. VPS · ubuntu — Reprendre le thème Powerlevel10k si `ubuntu` l’utilise déjà et si `pilot` n’a pas de configuration Zsh
+<a id="codex-remote"></a>
+
+## B. Codex Remote dans l’app ChatGPT sur iPhone
+
+### B1. VPS · pilot — Configurer les permissions de Codex pour le compte dédié
+
+**Sur un VPS isolé, pour des dépôts de confiance uniquement.** Ce réglage donne par défaut à Codex accès aux fichiers, aux secrets et au réseau de `pilot` sans confirmation de commande. Il concerne aussi les autres sessions Codex du compte qui utilisent ces valeurs par défaut. Les validations de la méthode restent nécessaires.
+
+```bash
+nano ~/.codex/config.toml
+```
+
+### Avant la première section `[...]`, ajouter ou modifier ces deux lignes sans les dupliquer
+
+```toml
+approval_policy = "never"
+sandbox_mode = "danger-full-access"
+```
+
+### Enregistrer avec Ctrl + O, Entrée puis quitter avec Ctrl + X
+
+### VPS · pilot — Démarrer Codex Remote (expérimental sur Linux)
+
+```bash
+codex remote-control start
+```
+
+### B2. Associer l’iPhone avec l’une des deux méthodes
+
+**Garder le code et le lien privés.** Ne les envoyer dans aucune conversation. Utiliser le même compte et le même espace de travail qu’à l’étape 14.
+
+### Depuis le PC connecté au VPS · pilot — Générer un code temporaire
+
+```bash
+codex remote-control pair
+```
+
+### iPhone — Ouvrir ChatGPT → Codex → Connecter un ordinateur → Saisir le code manuellement
+
+### Autre méthode sur iPhone · Termius — Générer un lien temporaire à la place du code
+
+```bash
+codex remote-control pair --json | python3 -c 'import json,sys,urllib.parse; print("https://chatgpt.com/codex/pair?" + urllib.parse.urlencode({"pairing_code":json.load(sys.stdin)["pairingCode"]}))'
+```
+
+### iPhone — Coller le lien dans une note locale, passer à la ligne, maintenir le doigt sur le lien, choisir « Ouvrir dans ChatGPT » et supprimer la note
+
+### B3. VPS · pilot — Créer le dossier uniquement pour un nouveau projet
+
+```bash
+mkdir -p ~/projects/MonProjet
+```
+
+### B4. iPhone · ChatGPT → Codex — Sélectionner le VPS et ouvrir `~/projects/MonProjet` ou le dossier du dépôt existant
+
+### Avant de déléguer, sélectionner le modèle et l’effort du projet (par défaut GPT-6.3 Astra High), puis « Custom (config.toml) » dans le menu des permissions si disponible
+
+Avec la configuration de B1, ce choix applique l’accès complet. Si le menu propose uniquement les modes prédéfinis, choisir « Full access ». Les workers héritent des permissions du fil parent à leur lancement. Le réglage `codex.yolo` de l’étape 16 concerne uniquement le lanceur `project`.
+
+### B5. Envoyer un seul des deux messages dans le dossier du projet
+
+| Situation | Premier message |
+|---|---|
+| Nouveau projet ou dépôt à cadrer | `$project-init` |
+| Projet déjà cadré | `$orchestrator` |
+
+Continuer dans ce fil pour le projet. Pour retrouver un terminal tmux déjà actif, utiliser `project open MonProjet` dans Termius.
+
+## 24. Thème du terminal · VPS · ubuntu — Reprendre le thème Powerlevel10k si `ubuntu` l’utilise déjà et si `pilot` n’a pas de configuration Zsh
 
 ### PC · nouveau terminal — Ouvrir la session administrateur
 
