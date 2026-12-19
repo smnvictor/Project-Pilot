@@ -287,7 +287,24 @@ project open MonProjet
 
 ## B. Codex Remote dans l’app ChatGPT sur iPhone
 
-### B1. VPS · pilot — Démarrer Codex Remote (expérimental sur Linux)
+### B1. VPS · pilot — Configurer les permissions de Codex pour le compte dédié
+
+**Sur un VPS isolé, pour des dépôts de confiance uniquement.** Ce réglage donne par défaut à Codex accès aux fichiers, aux secrets et au réseau de `pilot` sans confirmation de commande. Il concerne aussi les autres sessions Codex du compte qui utilisent ces valeurs par défaut. Les validations de la méthode restent nécessaires.
+
+```bash
+nano ~/.codex/config.toml
+```
+
+### Avant la première section `[...]`, ajouter ou modifier ces deux lignes sans les dupliquer
+
+```toml
+approval_policy = "never"
+sandbox_mode = "danger-full-access"
+```
+
+### Enregistrer avec Ctrl + O, Entrée puis quitter avec Ctrl + X
+
+### VPS · pilot — Démarrer Codex Remote (expérimental sur Linux)
 
 ```bash
 codex remote-control start
@@ -321,9 +338,9 @@ mkdir -p ~/projects/MonProjet
 
 ### B4. iPhone · ChatGPT → Codex — Sélectionner le VPS et ouvrir `~/projects/MonProjet` ou le dossier du dépôt existant
 
-### Dans le fil distant, choisir le modèle et l’effort du projet (par défaut GPT-6.3 Astra High), puis Accès complet (Full access) dans le menu des permissions
+### Avant de déléguer, sélectionner le modèle et l’effort du projet (par défaut GPT-6.3 Astra High), puis « Custom (config.toml) » dans le menu des permissions si disponible
 
-Le réglage `codex.yolo` de l’étape 16 concerne le lanceur `project`. Dans l’app, l’accès complet donne à Codex les droits du compte `pilot` sur ses fichiers, ses secrets et le réseau sans confirmation de commande. Les validations de la méthode restent nécessaires.
+Avec la configuration de B1, ce choix applique l’accès complet. Si le menu propose uniquement les modes prédéfinis, choisir « Full access ». Les workers héritent des permissions du fil parent à leur lancement. Le réglage `codex.yolo` de l’étape 16 concerne uniquement le lanceur `project`.
 
 ### B5. Envoyer un seul des deux messages dans le dossier du projet
 

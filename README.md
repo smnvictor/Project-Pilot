@@ -7,7 +7,7 @@ Un projet, une conversation principale, plusieurs missions en parallèle. Le cod
 | [Termius](docs/setup.md#termius) · terminal SSH via Tailscale | Lance `project new Atlas` pour créer un projet ou `project open Atlas` pour retrouver son terminal tmux. |
 | [Codex Remote](docs/setup.md#codex-remote) · app ChatGPT | Sélectionne le VPS et le dossier du projet. Envoie `$project-init` pour le cadrage ou `$orchestrator` pour un projet déjà cadré. |
 
-Codex Remote ouvre un fil sur le VPS. Pour retrouver exactement le terminal du PC, utilise Termius. Garde un seul orchestrateur actif par projet.
+Dans Codex Remote, ouvre un dossier du VPS par dépôt, par exemple `~/projects/Atlas`. Les fils du dossier partagent les fichiers et gardent chacun leur historique. Inutile de créer un projet ChatGPT séparé. Garde un seul fil d’orchestration actif par dépôt. Pour retrouver le terminal du PC, utilise Termius.
 
 **Le lanceur `project`** utilise par défaut GPT-6.3 Astra High pour l’orchestrateur et tous les workers. **Claude Code** est une alternative avec un accès Anthropic et des modèles distincts. Les deux utilisent les mêmes instructions. Les modèles, le moteur et l’affichage tmux se règlent dans [config.toml](config.toml).
 
