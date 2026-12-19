@@ -1,8 +1,15 @@
 # Project Pilot
 
-Un projet, une conversation principale, plusieurs missions en parallèle. Le VPS héberge les dépôts et les terminaux. Depuis ton PC ou ton iPhone, connecte-toi au même compte Linux par SSH via Tailscale. Tu peux reprendre le travail sans laisser le PC allumé.
+Un projet, une conversation principale, plusieurs missions en parallèle. Le code et les agents restent sur le VPS, même quand ton PC est éteint. Sur PC, utilise `ssh pilot` via Tailscale. Sur iPhone, choisis ton interface.
 
-**Codex CLI** utilise par défaut GPT-6.3 Astra High pour l’orchestrateur et tous les workers. **Claude Code** est une alternative avec un accès Anthropic et des modèles distincts. Les deux utilisent les mêmes instructions. Les modèles, le moteur et l’affichage tmux se règlent dans [config.toml](config.toml).
+| Sur iPhone | Pour lancer Project Pilot |
+|---|---|
+| [Termius](docs/setup.md#termius) · terminal SSH via Tailscale | Lance `project new Atlas` pour créer un projet ou `project open Atlas` pour retrouver son terminal tmux. |
+| [Codex Remote](docs/setup.md#codex-remote) · app ChatGPT | Sélectionne le VPS et le dossier du projet. Envoie `$project-init` pour le cadrage ou `$orchestrator` pour un projet déjà cadré. |
+
+Codex Remote ouvre un fil sur le VPS. Pour retrouver exactement le terminal du PC, utilise Termius. Garde un seul orchestrateur actif par projet.
+
+**Le lanceur `project`** utilise par défaut GPT-6.3 Astra High pour l’orchestrateur et tous les workers. **Claude Code** est une alternative avec un accès Anthropic et des modèles distincts. Les deux utilisent les mêmes instructions. Les modèles, le moteur et l’affichage tmux se règlent dans [config.toml](config.toml).
 
 [Installer Project Pilot sur le VPS et reprendre un projet sur iPhone](docs/setup.md)
 
@@ -29,7 +36,7 @@ flowchart TD
 
 Chaque worker pousse sa branche depuis son worktree. L’orchestrateur intègre sur `dev`. Le GO ouvre la PR. **Fusion, déploiement et activation exigent leurs accords respectifs.** La dernière étape passe également par une PR. Ces règles guident les agents. Configure les protections GitHub sur `main` pour faire respecter les contrôles côté serveur.
 
-## Commandes sur le VPS
+## Commandes dans le terminal du VPS (PC ou Termius)
 
 | Commande | Effet |
 |---|---|
@@ -51,6 +58,6 @@ Chaque worker pousse sa branche depuis son worktree. L’orchestrateur intègre 
 - [Règles](workflow/rules.md), [délégation](workflow/dispatch.md), [intégration](workflow/integration.md) et [worker unique](agents/worker.md) peuvent évoluer séparément. [engines.py](engines.py) adapte les options des deux clients. Les modules sont des instructions, sans service supplémentaire à exploiter.
 - Ajuste `model`, `effort`, `worker_model` et `worker_effort` par moteur dans [config.toml](config.toml). Le moteur par défaut sert aux nouveaux projets. Aucune bascule automatique. Exécute `project sync` puis relance les clients concernés après avoir terminé le travail en cours. Les modèles et capacités réellement utilisables dépendent du client et du compte.
 - Ajoute un dossier `skills/nom/SKILL.md` puis lance `project sync`. Pour un plugin, utilise le gestionnaire natif du moteur. Conserve les instructions partagées ici et les identifiants hors Git. Les plugins spécifiques à un client ne se convertissent pas automatiquement.
-- Le guide active le mode YOLO pour Codex dans `~/.config/project-pilot/config.toml`. Sur un VPS isolé, réserve le compte `pilot` aux projets de confiance. Les workers partagent ses droits et ont accès à ses secrets. Les accords prévus par les règles restent des consignes données aux agents.
+- Pour les lancements en terminal, le guide active le mode YOLO dans `~/.config/project-pilot/config.toml`. Dans Codex Remote, règle les permissions du fil dans l’app. Sur un VPS isolé, réserve le compte `pilot` aux projets de confiance. Les workers partagent ses droits et ont accès à ses secrets. Les accords prévus par les règles restent des consignes données aux agents.
 
 </details>
