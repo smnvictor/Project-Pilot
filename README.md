@@ -17,13 +17,12 @@ Dans Codex Remote, ouvre un dossier du VPS par dépôt, par exemple `~/projects/
 
 ```mermaid
 flowchart TD
-    PC["PC · Terminal"] -->|SSH via Tailscale| TERM["VPS · Terminal tmux"]
+    PC["PC · Terminal"] -->|SSH via Tailscale| HOST["VPS Oracle"]
     PHONE["iPhone"] --> SSH["Termius"]
     PHONE --> REMOTE["ChatGPT · Codex Remote"]
-    SSH -->|SSH via Tailscale| TERM
-    REMOTE -->|Relais sécurisé OpenAI| SERVER["VPS · Serveur Codex"]
-    TERM --> REPO["Project Pilot · Dossier du projet sur le VPS"]
-    SERVER --> REPO
+    SSH -->|SSH via Tailscale| HOST
+    REMOTE -->|Relais sécurisé OpenAI| HOST
+    HOST --> REPO["Project Pilot · Dossier du projet"]
     REPO --> A["Planification étape X"]
     A --> B{"Validation du propriétaire"}
     B -->|Correction| A
