@@ -86,10 +86,18 @@ def run(cfg, root, args):
     if folder.is_symlink():
         sys.exit('Répertoire projet symbolique refusé.')
     session = 'p-' + name
+    # Une seule invocation, limitée au serveur tmux de Project Pilot.
+    ui = cfg.get('tmux', {})
+    options = []
+    for key, default in [('mouse', True), ('status', False)]:
+        value = ui.get(key, default)
+        if not isinstance(value, bool):
+            sys.exit(f'tmux.{key} doit valoir true ou false')
+        options += ['set-option', '-g', key, 'on' if value else 'off', ';']
     if sp.run(TMUX + ['has-session', '-t', '=' + session], stderr=sp.DEVNULL).returncode == 0:
         if args.action != 'open':
             sys.exit('Session active. Utiliser project open ' + name)
-        os.execvp('tmux', TMUX + ['attach-session', '-t', '=' + session])
+        os.execvp('tmux', TMUX + options + ['attach-session', '-t', '=' + session])
 
     profile = DATA / 'projects' / name / 'engine'
     engine = args.engine or (profile.read_text().strip() if profile.exists() else cfg['engine'])
@@ -112,7 +120,8 @@ def run(cfg, root, args):
     argv = command(cfg, engine, name, trees, args.action)
     write(profile, engine + '\n')
     # tmux exécute directement argv, sans interpolation du prompt par un shell.
-    os.execvp('tmux', TMUX + ['new-session', '-s', session, '-c', str(folder),
+    os.execvp('tmux', TMUX + ['start-server', ';', *options,
+                              'new-session', '-s', session, '-c', str(folder),
                               '-e', 'PATH=' + os.environ['PATH'], *argv])
 
 
