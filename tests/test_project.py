@@ -62,6 +62,50 @@ class Pilot(unittest.TestCase):
         for bad in ['../bad','-test','a/b','a.b','xx;ls']:
             self.call('project','new',bad,fail=True)
 
+    def test_worker_regular_file_and_migration(self):
+        worker = self.home / '.codex/agents/worker.toml'
+        self.assertFalse(worker.is_symlink())
+        expected = worker.read_bytes()
+        data = self.home / '.local/share/project-pilot'
+        (data / 'worker.sha256').unlink()
+        legacy = data / 'worker.toml'
+        legacy.write_bytes(expected)
+        worker.unlink()
+        worker.symlink_to(legacy)
+        self.assertIn('project sync', sp.run(
+            ['project','new','demo'], env=self.env, cwd=self.home, text=True,
+            capture_output=True, timeout=10).stderr)
+        self.assertFalse(self.repo.exists())
+        self.call('project','sync')
+        self.call('project','sync')
+        self.assertFalse(worker.is_symlink())
+        self.assertEqual(legacy.read_bytes(), expected)
+        with os.fdopen(os.open(worker, os.O_RDONLY | os.O_NOFOLLOW), 'rb') as f:
+            self.assertEqual(f.read(), expected)
+        self.assertEqual(worker.stat().st_mode & 0o777, 0o600)
+
+    def test_worker_updates_and_foreign_link(self):
+        worker = self.home / '.codex/agents/worker.toml'
+        expected = worker.read_bytes()
+        # Publier une autre version du profil sans changer le dépôt de travail.
+        self.call('python3', '-c', """
+import runpy
+pilot = runpy.run_path('project')
+profile = pilot['settings']()['codex']
+profile['worker_effort'] = 'medium'
+pilot['install_worker'](pilot['codex_worker'](profile))
+""", cwd=ROOT)
+        self.assertEqual(tomllib.loads(worker.read_text())['model_reasoning_effort'], 'medium')
+        self.call('project','sync')
+        self.assertEqual(worker.read_bytes(), expected)
+        target = self.home / 'personal.toml'
+        target.write_bytes(expected)
+        worker.unlink()
+        worker.symlink_to(target)
+        self.call('project','sync',fail=True)
+        self.assertTrue(worker.is_symlink())
+        self.assertEqual(target.read_bytes(), expected)
+
     def init_repo(self):
         self.repo.mkdir(parents=True)
         self.git('init','-b','dev')
