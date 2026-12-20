@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import subprocess as sp
 
-from alerts.events import parse, render
+from alerts.events import parse, snapshot
 from engines import NOTIFY
 
 
@@ -75,7 +75,7 @@ async def inspect(ws, row, root, receiving=None):
         return 'stale'
     data = parse(last['text'])
     if (not data or data[0] != 'CONSENT' or data[1].get('operation') != row['operation']
-            or render(row['project'], *data) != row['body']):
+            or snapshot(row['project'], *data) != row['body']):
         return 'stale'
     return 'ready'
 

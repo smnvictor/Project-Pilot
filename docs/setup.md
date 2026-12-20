@@ -510,7 +510,7 @@ cd ~/tools/project-pilot
 python3 -I scripts/telegram.py test
 ```
 
-Vérifier **🟢 Test Project Pilot** sans bouton. Cette commande explicite teste uniquement l’envoi.
+Vérifier **Test Project Pilot · Need Review 🟢** sans bouton. Cette commande explicite teste uniquement l’envoi.
 
 ### C10. VPS · pilot — Tester le fil Codex et le bouton dans un dossier vide
 
@@ -522,14 +522,14 @@ essai=$(mktemp -d "$HOME/projects/PilotTest-XXXXXXXX") &&
 codex --remote unix:// --cd "$essai" --sandbox read-only --ask-for-approval never '$orchestrator Test de notification uniquement. Aucun outil, aucun fichier, aucun worker et aucune opération Git pendant tout ce fil. Simule une synthèse terminée. Réponds uniquement par deux lignes, PP {"phase":1,"title":"Essai Telegram"} puis [REVIEW].'
 ```
 
-1. Vérifier la notification verte avec le nom exact du dossier, **Phase 1** et **Essai Telegram**.
+1. Vérifier **PilotTest · Need Review 🟢**. Le suffixe temporaire des dossiers de test reste masqué.
 2. Dans ce même fil, envoyer ce message.
 
 ```text
-Test uniquement. Aucun outil. Réponds par deux lignes, PP {"phase":1,"title":"Essai Telegram","operation":"Autoriser uniquement une réponse GO reçu dans ce fil ?"} puis [CONSENT]. Après accord vérifié, réponds seulement GO reçu et l’identifiant de la demande.
+$orchestrator Test uniquement. Aucun outil. Réponds par deux lignes, PP {"phase":1,"title":"Essai Telegram","operation":"Autoriser uniquement une réponse GO reçu dans ce fil ?"} puis [CONSENT]. Après accord vérifié, réponds seulement GO reçu et l’identifiant de la demande.
 ```
 
-3. Attendre la fin du tour. Toucher **✅ GO** sur le message orange. Vérifier **GO reçu** et l’identifiant du ticket dans ce fil, puis la disparition du bouton et la confirmation Telegram.
+3. Sur **PilotTest · Need Approval 🟠**, toucher **ℹ️** pour lire la demande, puis **✅ GO**. Le message devient **Working ⚙️** sans boutons. Vérifier **GO reçu** et l’identifiant du ticket dans le fil Codex.
 4. Quitter avec `/exit`. Pour vérifier Remote, répéter dans un autre dossier vide via B4 avec les mêmes messages, en commençant par `$orchestrator`.
 
 ### C11. VPS · pilot — Désactiver ou révoquer
@@ -546,6 +546,6 @@ Retirer uniquement les ajouts de C5 et relancer les clients et le serveur comme 
 
 - Codex 0.179.0 utilise [notify](https://developers.openai.com/codex/config-advanced/), le [hook](https://developers.openai.com/codex/hooks/) et le [serveur local](https://developers.openai.com/codex/app-server/). Pour `new`, `start`, `open` et Remote, garder un fil principal avec `$project-init` ou `$orchestrator` en début de message. Si le client omet cette trace après reprise ou compression, renvoyer le skill. Le format final est défini dans [Communication](../workflow/rules.md#communication).
 - Avec les boutons et le serveur disponible, le lanceur utilise `--remote unix://`. En mode restreint, Codex refuse `--add-dir` sur cette connexion. Les worktrees externes restent soumis aux droits du serveur. Aucun changement de permissions automatique.
-- Seul un fil chargé, au repos, sans message en attente et dont le dernier tour correspond à la demande peut recevoir un accord. Un nouveau message invalide le bouton. [La file Codex](https://developers.openai.com/codex/cli/reference/) transporte un ticket sans autorisation. Le hook revérifie le fil et ajoute l’accord précis. La fin de ce tour confirme la réception, jamais l’exécution de l’opération. En cas de doute, vérifier dans le fil. Aucune reprise automatique.
+- Seul un fil chargé, au repos, sans message en attente et dont le dernier tour correspond à la demande peut recevoir un accord. Un nouveau message invalide le bouton. [La file Codex](https://developers.openai.com/codex/cli/reference/) transporte un ticket sans autorisation. Le hook revérifie le fil et ajoute l’accord précis. **Working ⚙️** apparaît dès la mise en file et reste affiché après le tour. Seul le fil Codex permet de vérifier le résultat. En cas de doute, vérifier dans le fil. Aucune reprise automatique.
 - Si le serveur est indisponible, les alertes Codex attendent la vérification de leur origine jusqu’à expiration. Si le fil est déchargé ou le hook non approuvé, répondre dans Codex. Remote exige que le serveur fournisse les mêmes événements et identifiants. Claude Code via `project` utilise [Stop](https://code.claude.com/docs/en/hooks) en sortie seule.
 - Le service utilise [getUpdates](https://core.telegram.org/bots/api#getupdates) et garde les événements, les identifiants de routage et la position de lecture dans `~/.local/share/project-pilot/alerts/telegram.sqlite3`. Expiration de 1 à 1 440 minutes. Purge locale après 1 à 90 jours, sans effacer les messages Telegram. Un envoi ambigu après coupure peut être perdu pour éviter un doublon.

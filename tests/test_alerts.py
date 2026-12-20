@@ -62,7 +62,7 @@ class Alerts(unittest.TestCase):
     def callback(self, row):
         return {'id': 'q', 'from': {'id': 42, 'is_bot': False}, 'data': row['id'],
                 'message': {'chat': {'id': 42, 'type': 'private'},
-                            'message_id': row['message'], 'text': row['body']}}
+                            'message_id': row['message'], 'text': events.render(row['project'], row['kind'])}}
 
     def click(self, query):
         return service.route(self.db, self.bot, self.options, self.root, query)
@@ -75,21 +75,66 @@ class Alerts(unittest.TestCase):
         return out.getvalue()
 
     def test_events(self):
-        for kind, color in [('REVIEW','🟢'), ('DONE','🟢'), ('BLOCKED','🔴'), ('CONSENT','🟠')]:
+        for kind, label in [('REVIEW', 'Need Review 🟢'), ('DONE', 'Done ✅'),
+                            ('BLOCKED', 'Blocked 🔴'), ('CONSENT', 'Need Approval 🟠')]:
             data = self.payload(kind)
             self.check.return_value = 'ready' if kind == 'CONSENT' else 'outgoing'
             row = self.publish(self.create(data))
             msg = self.bot.call.call_args.kwargs
-            self.assertTrue(msg['text'].startswith(color + ' Atlas · Phase 3\nConfiguration Android'))
+            self.assertEqual(msg['text'], 'Atlas · ' + label)
             self.assertNotIn('privé', str(dict(row)))
             self.assertEqual('reply_markup' in msg, kind == 'CONSENT')
             if kind == 'CONSENT':
                 button = msg['reply_markup']['inline_keyboard'][0][0]
                 self.assertEqual(button, {'text': '✅ GO', 'callback_data': row['id']})
                 self.assertLessEqual(len(row['id'].encode()), 64)
-                self.assertIn(row['operation'], msg['text'])
+                self.assertNotIn(row['operation'], msg['text'])
             self.options[kind.lower()] = False
             self.assertIsNone(self.create(self.payload(kind)))
+
+    def test_display_name_never_changes_routing(self):
+        for project, name in [('PilotTest-6bXwp8sL', 'PilotTest'),
+                              ('PilotTestB-tThUvz3u', 'PilotTestB'),
+                              ('Affiliate-Factory', 'Affiliate-Factory'),
+                              ('Atlas-12345678', 'Atlas-12345678')]:
+            row = self.publish(self.create(self.payload(project=project)))
+            self.assertEqual(self.bot.call.call_args.kwargs['text'], name + ' · Need Approval 🟠')
+            self.click(self.callback(row))
+            self.assertEqual(self.queue.call_args.args[0]['project'], project)
+            self.assertEqual(self.queue.call_args.args[0]['thread'], row['thread'])
+
+    def test_details_is_not_consent(self):
+        row = self.publish(self.create())
+        buttons = self.bot.call.call_args.kwargs['reply_markup']['inline_keyboard'][0]
+        query = self.callback(row)
+        query['data'] = buttons[1]['callback_data']
+        self.assertLessEqual(len(query['data'].encode()), 64)
+        self.click(query)
+        full = self.bot.call.call_args.kwargs['text']
+        self.assertEqual(full, 'Atlas · Need Approval 🟠\n\n' + row['operation'])
+        query['message']['text'] = full
+        self.click(query)
+        self.assertEqual(self.bot.call.call_args.kwargs['text'], 'Atlas · Need Approval 🟠')
+        self.queue.assert_not_called()
+        self.assertEqual(store.get(self.db, row['id'])['state'], 'pending')
+        self.click(dict(query, data=row['id']))
+        self.queue.assert_called_once()
+
+    def test_long_form_button_still_valid(self):
+        row = self.publish(self.create())
+        q = self.callback(row)
+        q['message']['text'] = row['body']
+        self.click(q)
+        self.queue.assert_called_once()
+
+    def test_title_punctuation(self):
+        for title in ['Phase 6 — Nouvelles niches', 'Phase 6 : SEO', 'Android – MVP']:
+            payload = self.payload('REVIEW', **{'last-assistant-message':
+                                               'PP ' + json.dumps(dict(title=title)) + '\n[REVIEW]'})
+            self.publish(self.create(payload))
+            self.assertEqual(self.bot.call.call_args.kwargs['text'], 'Atlas · Need Review 🟢')
+        for bad in ['https://example.org', 'token: abc', '1234567:abc']:
+            self.assertIsNone(events.parse('PP ' + json.dumps(dict(title=bad)) + '\n[REVIEW]'))
 
     def test_no_scope_no_button(self):
         self.check.return_value = 'outgoing'
@@ -171,6 +216,8 @@ class Alerts(unittest.TestCase):
             self.click(dict(query, id=key))
         self.queue.assert_called_once()
         self.assertEqual(store.get(self.db, row['id'])['state'], 'queued')
+        service.refresh(self.db, self.bot)
+        self.assertEqual(self.bot.call.call_args.kwargs['text'], 'Working ⚙️')
         turn = uid()
         message = codex.ticket(row['id'])
         response = json.loads(self.submit(row, message, turn))['hookSpecificOutput']['additionalContext']
@@ -182,6 +229,7 @@ class Alerts(unittest.TestCase):
                                       'last-assistant-message':'Confirmation'}), self.cfg)
         self.assertEqual(store.get(self.db, row['id'])['state'], 'received')
         service.refresh(self.db, self.bot)
+        self.assertEqual(self.bot.call.call_args.kwargs['text'], 'Working ⚙️')
         self.assertEqual(self.bot.call.call_args.kwargs['reply_markup'], {'inline_keyboard': []})
 
     def test_manual_answer_and_race(self):

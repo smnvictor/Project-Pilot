@@ -5,10 +5,8 @@ from pathlib import Path
 import re
 from uuid import UUID
 
-LABELS = {'REVIEW': ('🟢', 'Étape terminée. Synthèse disponible.'),
-          'DONE': ('🟢', 'Projet terminé.'),
-          'BLOCKED': ('🔴', 'Intervention nécessaire.'),
-          'CONSENT': ('🟠', 'Accord demandé dans la conversation.')}
+LABELS = {'REVIEW': 'Need Review 🟢', 'DONE': 'Done ✅',
+          'BLOCKED': 'Blocked 🔴', 'CONSENT': 'Need Approval 🟠'}
 NAME = r'[A-Za-z0-9][A-Za-z0-9_-]{0,62}'
 
 
@@ -22,9 +20,9 @@ def uuid(value):
 def public(value, size):
     # Texte explicitement destiné à Telegram, sans balisage ni URL.
     return (isinstance(value, str) and 0 < len(value) <= size and value == value.strip()
-            and re.fullmatch(r"[\w À-ÿ.,’'?!()/_+%-]+", value)
+            and re.fullmatch(r"[\w À-ÿ.,’'?!()/_+%:–—-]+", value)
             and not re.search(r'(?i)\b(token|secret|password|bearer|clé|mot de passe|api[_ -]?key)\b'
-                              r'|[a-zA-Z0-9_-]{32,}|\d{9,}|(?:^| )/|\.\.', value))
+                              r'|:(?=\S)|[a-zA-Z0-9_-]{32,}|\d{9,}|(?:^| )/|\.\.', value))
 
 
 def parse(message):
@@ -59,14 +57,25 @@ def parse(message):
     return kind, meta
 
 
-def render(project, kind, meta):
-    color, label = LABELS[kind]
-    head = f'{color} {project}'
+def display_name(project):
+    # Seuls les dossiers temporaires des essais ont un suffixe mktemp.
+    return re.sub(r'^(PilotTestB?)-[a-zA-Z0-9]{8}\Z', r'\1', project)
+
+
+def render(project, kind, meta=None):
+    return f'{display_name(project)} · {LABELS[kind]}'
+
+
+def snapshot(project, kind, meta):
+    """Conserver le périmètre complet des accords, y compris ceux déjà en attente."""
+    if kind != 'CONSENT' or not meta.get('operation'):
+        return render(project, kind)
+    head = f'🟠 {project}'
     if 'phase' in meta:
         head += f" · Phase {meta['phase']}"
     if 'title' in meta:
         head += '\n' + meta['title']
-    return head + '\n\n' + meta.get('operation', label)
+    return head + '\n\n' + meta['operation']
 
 
 def identify(payload, root, claude=None):
@@ -96,4 +105,4 @@ def identify(payload, root, claude=None):
     data = parse(msg)
     if data:
         kind, meta = data
-        return thread, turn, path.name, kind, render(path.name, kind, meta), meta.get('operation')
+        return thread, turn, path.name, kind, snapshot(path.name, kind, meta), meta.get('operation')

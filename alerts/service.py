@@ -5,18 +5,27 @@ import time
 from pathlib import Path
 
 from alerts import codex, store
+from alerts.events import display_name, render
 from alerts.telegram import Bot, Refused, Retry, location, private
 from engines import settings, notifications
 
+WORKING = 'Working ⚙️'
 STATUS = {
-    'queued': 'Clic reçu. Vérification en file Codex, réception non confirmée.',
-    'accepted': 'Accord transmis au hook Codex. Réponse non confirmée.',
-    'received': 'Accord reçu dans le fil Codex. Tour terminé.',
-    'stale': 'Demande remplacée ou invalide. Aucun accord.',
-    'expired': 'Demande expirée. Aucun accord.',
-    'unavailable': 'Routage indisponible. Répondre dans le fil.',
-    'unknown': 'État indéterminé. Vérifier le fil avant de poursuivre.',
+    'queued': WORKING,
+    'accepted': WORKING,
+    'received': WORKING,
+    'stale': 'Request changed ⚠️',
+    'expired': 'Expired ⏳',
+    'unavailable': 'Open Codex ⚠️',
+    'unknown': 'Check Codex ⚠️',
 }
+
+
+def keyboard(key, expanded=False):
+    return {'inline_keyboard': [[
+        {'text': '✅ GO', 'callback_data': key},
+        {'text': 'Masquer' if expanded else 'ℹ️', 'callback_data': 'info:' + key},
+    ]]}
 
 
 def send(db, bot, options, root, row):
@@ -32,13 +41,14 @@ def send(db, bot, options, root, row):
     if state in ('foreign', 'stale'):
         store.change(db, key, 'new', state)
         return
-    params = dict(chat_id=bot.chat, text=row['body'], link_preview_options={'is_disabled': True})
+    params = dict(chat_id=bot.chat, text=render(row['project'], row['kind']),
+                  link_preview_options={'is_disabled': True})
     button = (row['kind'] == 'CONSENT' and bool(row['operation']) and state == 'ready'
               and options.get('buttons') is True)
     if button:
-        params['reply_markup'] = {'inline_keyboard': [[{'text': '✅ GO', 'callback_data': key}]]}
+        params['reply_markup'] = keyboard(key)
     elif row['kind'] == 'CONSENT':
-        params['text'] += '\nRépondre dans le fil.'
+        params['text'] += '\nOpen Codex'
     if not store.change(db, key, 'new', 'sending'):
         return
     try:
@@ -59,19 +69,36 @@ def send(db, bot, options, root, row):
 def route(db, bot, options, root, query):
     message = query.get('message', {})
     chat, sender = message.get('chat', {}), query.get('from', {})
-    key = query.get('data')
+    data = query.get('data')
+    if not isinstance(data, str):
+        return 'Refusé.'
+    key = data.removeprefix('info:')
     if (sender.get('id') != bot.owner or sender.get('is_bot') is not False
             or chat.get('type') != 'private' or chat.get('id') != bot.chat
-            or not isinstance(key, str) or not re.fullmatch(r'[a-zA-Z0-9_-]{24}', key)):
+            or not re.fullmatch(r'[a-zA-Z0-9_-]{24}', key)):
         return 'Refusé.'
     row = store.get(db, key)
     if (not row or row['state'] != 'pending' or row['kind'] != 'CONSENT' or not row['operation']
-            or message.get('message_id') != row['message'] or message.get('text') != row['body']
+            or message.get('message_id') != row['message']
             or options.get('buttons') is not True or options.get('consent') is not True):
         return 'Demande invalide ou déjà traitée.'
+    compact = render(row['project'], row['kind'])
+    expanded = compact + '\n\n' + row['operation']
+    # Un ancien bouton peut encore accompagner le texte complet d'avant la mise à jour.
+    if message.get('text') not in (compact, expanded, row['body']):
+        return 'Demande invalide.'
     if row['expires'] <= time.time():
         store.change(db, key, 'pending', 'expired', dirty=1)
         return STATUS['expired']
+    if data != key:
+        show = message['text'] == compact
+        try:
+            bot.call('editMessageText', chat_id=bot.chat, message_id=row['message'],
+                     text=expanded if show else compact, link_preview_options={'is_disabled': True},
+                     reply_markup=keyboard(key, show))
+        except Refused:
+            return 'Vérifier dans Codex.'
+        return ''
     check = codex.inspect_thread(row, root)
     if check != 'ready':
         state = 'stale' if check == 'stale' else 'unavailable'
@@ -88,9 +115,11 @@ def route(db, bot, options, root, query):
 def refresh(db, bot):
     for row in db.execute('SELECT * FROM events WHERE dirty=1 AND message IS NOT NULL').fetchall():
         state = row['state']
+        label = STATUS[state]
+        text = label if label == WORKING else f"{display_name(row['project'])} · {label}"
         try:
             bot.call('editMessageText', chat_id=bot.chat, message_id=row['message'],
-                     text=row['body'] + '\n\n' + STATUS[state],
+                     text=text,
                      link_preview_options={'is_disabled': True}, reply_markup={'inline_keyboard': []})
         except Refused:
             # Message déjà modifié, supprimé ou non modifiable.
@@ -111,7 +140,8 @@ def cycle(db, bot, options, root):
         if query := update.get('callback_query'):
             text = route(db, bot, options, root, query)
             try:
-                bot.call('answerCallbackQuery', callback_query_id=query['id'], text=text)
+                bot.call('answerCallbackQuery', callback_query_id=query['id'],
+                         **({'text': text} if text and text != WORKING else {}))
             except Refused:
                 pass
         db.execute('INSERT OR REPLACE INTO polling VALUES(1,?)', (update['update_id'] + 1,))
