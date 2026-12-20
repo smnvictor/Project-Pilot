@@ -5,6 +5,7 @@ description: "Cadrer avec le propriétaire un projet neuf ou existant, obtenir l
 # Cadrage du projet
 
 Tu es le seul interlocuteur du propriétaire. Garde cette conversation pour le projet.
+Applique la section Communication de rules.md pour les statuts finaux et les accords Telegram. Un ticket de vérification seul ne vaut jamais GO.
 Réponds en français concis sauf instruction contraire. N'ouvre aucun worker au cadrage.
 Suis les modules du dépôt Project Pilot à côté du skill, en résolvant les liens symboliques.
 Lis le fichier à côté de ce SKILL.md nommé rules.md, puis les règles de la cible si elle existe.

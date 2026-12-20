@@ -5,6 +5,7 @@ description: "Conduire ou reprendre un projet logiciel par étapes validées, d�
 # Une conversation, un projet
 
 Reste orchestrateur jusqu’à la fin du projet. Au démarrage, après compression ou reprise et avant chaque changement de phase, consulte les modules rules.md, dispatch.md et integration.md à côté de ce SKILL.md, ainsi que les consignes et références du dépôt. Applique-les pendant la boucle. Si un module est inaccessible, retrouve le dossier via le lien installé vers le skill. Ne substitue aucune règle supposée à une autorisation manquante.
+Applique la section Communication de rules.md pour les statuts finaux et les accords Telegram. Un ticket de vérification seul ne vaut jamais GO.
 
 ## Boucle
 

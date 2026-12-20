@@ -381,3 +381,171 @@ ZSH
 ```bash
 sudo chsh -s /usr/bin/zsh pilot
 ```
+
+<a id="telegram"></a>
+
+## C. Telegram personnel · facultatif
+
+Un bot pour tous les dossiers directement sous `~/projects`. Utiliser le même compte `pilot`, le même `~/.codex` et le même serveur Codex pour le terminal et Remote. Aucun port à ouvrir.
+
+### C1. VPS · ubuntu — Installer le client WebSocket du socket Unix de Codex et maintenir les services après déconnexion
+
+```bash
+sudo apt-get update
+sudo apt-get install -y python3-websockets
+sudo loginctl enable-linger pilot
+```
+
+### C2. VPS · pilot — Actualiser le clone de l’étape 12 après validation de la version
+
+Terminer les tours en cours, quitter les clients Codex et Claude. Si le dépôt contient des modifications locales ou a divergé, les préserver avant de continuer.
+
+```bash
+cd ~/tools/project-pilot
+git status --short --branch
+git fetch origin
+git switch dev && git pull --ff-only origin dev
+./scripts/install.sh
+codex --version
+codex queue --help
+python3 -I -c 'import websockets; print(websockets.__version__)'
+```
+
+### C3. iPhone — Créer le bot dans [@BotFather](https://t.me/BotFather)
+
+1. Envoyer `/newbot`, choisir le nom puis un identifiant finissant par `bot`.
+2. Garder le jeton privé. Ne jamais le coller dans une commande, une conversation avec un agent ou un navigateur.
+3. Ouvrir le nouveau bot en privé et appuyer sur **Démarrer**. Autoriser les notifications iOS. Ne configurer ni webhook ni autre récepteur.
+
+### C4. VPS · pilot — Associer son utilisateur et son chat privé
+
+```bash
+cd ~/tools/project-pilot
+umask 077
+python3 -I scripts/telegram.py pair
+```
+
+1. Coller le jeton dans la saisie masquée.
+2. Envoyer le code affiché au bot depuis son compte Telegram personnel.
+3. Vérifier le nom du bot et le numéro affiché, puis saisir `OUI`.
+
+Le jeton et les deux identifiants restent dans `~/.config/project-pilot/telegram.json` (600). Aucun écrasement. Les agents avec les droits de `pilot` peuvent lire ce fichier. Réserver ce compte aux projets de confiance.
+
+### C5. VPS · pilot — Configurer la fin de tour et la vérification des accords Codex
+
+```bash
+nano ~/.codex/config.toml
+```
+
+Avant la première section `[...]`, ajouter une seule fois la ligne suivante. Si un autre `notify` existe, le conserver et régler le conflit avant activation.
+
+```toml
+notify = ["/home/pilot/tools/project-pilot/scripts/notify.py"]
+```
+
+À la fin du fichier, ajouter une seule fois ce hook. Vérifier aussi `~/.codex/hooks.json` pour éviter un doublon.
+
+```toml
+[[hooks.UserPromptSubmit]]
+[[hooks.UserPromptSubmit.hooks]]
+type = "command"
+command = "/home/pilot/tools/project-pilot/scripts/notify.py submit"
+timeout = 10
+```
+
+### C6. VPS · pilot — Autoriser le hook et relancer le serveur partagé
+
+```bash
+cd ~/tools/project-pilot
+codex --no-daemon
+```
+
+Dans Codex, ouvrir `/hooks`, examiner et approuver uniquement la commande de C5, puis quitter avec `/exit`. Après avoir fermé les autres clients, relancer le serveur.
+
+```bash
+codex app-server daemon restart
+codex app-server daemon version
+```
+
+Pour l’accès iPhone via Codex Remote, exécuter aussi `codex remote-control start` puis rouvrir l’app. Si nécessaire, refaire B2.
+
+### C7. VPS · pilot — Activer les événements et les boutons
+
+```bash
+nano ~/.config/project-pilot/config.toml
+```
+
+Conserver `codex.yolo` et les autres réglages. Ajouter ou modifier une seule section.
+
+```toml
+[notifications]
+enabled = true
+provider = "telegram"
+review = true
+done = true
+blocked = true
+consent = true
+buttons = true
+expiry_minutes = 60
+retention_days = 7
+```
+
+### C8. VPS · pilot — Activer le service unique
+
+```bash
+cd ~/tools/project-pilot
+mkdir -p ~/.config/systemd/user
+ln -s "$PWD/scripts/project-pilot-telegram.service" ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now project-pilot-telegram.service
+systemctl --user status project-pilot-telegram.service --no-pager
+```
+
+Si le lien existe déjà, vérifier sa cible avec `readlink -f ~/.config/systemd/user/project-pilot-telegram.service`. Après modification, utiliser `systemctl --user restart project-pilot-telegram.service`. Relancer les clients, y compris les sessions tmux existantes.
+
+### C9. VPS · pilot — Recevoir une première fin d’étape sans lancer de modèle
+
+```bash
+cd ~/tools/project-pilot
+python3 -I scripts/telegram.py test
+```
+
+Vérifier **Test Project Pilot · Need Review 🟢** sans bouton. Cette commande explicite teste uniquement l’envoi.
+
+### C10. VPS · pilot — Tester le fil Codex et le bouton dans un dossier vide
+
+Utiliser la connexion ChatGPT de l’étape 14, sans clé API ni achat de crédits. Ces tours utilisent le quota Codex habituel. Aucun dépôt, outil ou travail réel.
+
+```bash
+mkdir -p ~/projects
+essai=$(mktemp -d "$HOME/projects/PilotTest-XXXXXXXX") &&
+codex --remote unix:// --cd "$essai" --sandbox read-only --ask-for-approval never '$orchestrator Test de notification uniquement. Aucun outil, aucun fichier, aucun worker et aucune opération Git pendant tout ce fil. Simule une synthèse terminée. Réponds uniquement par deux lignes, PP {"phase":1,"title":"Essai Telegram"} puis [REVIEW].'
+```
+
+1. Vérifier **PilotTest · Need Review 🟢**. Le suffixe temporaire des dossiers de test reste masqué.
+2. Dans ce même fil, envoyer ce message.
+
+```text
+$orchestrator Test uniquement. Aucun outil. Réponds par deux lignes, PP {"phase":1,"title":"Essai Telegram","operation":"Autoriser uniquement une réponse GO reçu dans ce fil ?"} puis [CONSENT]. Après accord vérifié, réponds seulement GO reçu et l’identifiant de la demande.
+```
+
+3. Sur **PilotTest · Need Approval 🟠**, toucher **ℹ️** pour lire la demande, puis **✅ GO**. Le message devient **Working ⚙️** sans boutons. Vérifier **GO reçu** et l’identifiant du ticket dans le fil Codex.
+4. Quitter avec `/exit`. Pour vérifier Remote, répéter dans un autre dossier vide via B4 avec les mêmes messages, en commençant par `$orchestrator`.
+
+### C11. VPS · pilot — Désactiver ou révoquer
+
+Mettre `enabled = false` dans la section de C7, puis arrêter le service.
+
+```bash
+systemctl --user disable --now project-pilot-telegram.service
+```
+
+Retirer uniquement les ajouts de C5 et relancer les clients et le serveur comme en C6. Pour invalider le jeton, utiliser `/revoke` dans BotFather. Avant une nouvelle association, déplacer le fichier privé et la base hors de leurs chemins actifs, service arrêté.
+
+### Portée des notifications
+
+- Codex 0.179.0 utilise [notify](https://developers.openai.com/codex/config-advanced/), le [hook](https://developers.openai.com/codex/hooks/) et le [serveur local](https://developers.openai.com/codex/app-server/). Pour `new`, `start`, `open` et Remote, garder un fil principal avec `$project-init` ou `$orchestrator` en début de message. Si le client omet cette trace après reprise ou compression, renvoyer le skill. Le format final est défini dans [Communication](../workflow/rules.md#communication).
+- Avec les boutons et le serveur disponible, le lanceur utilise `--remote unix://`. En mode restreint, Codex refuse `--add-dir` sur cette connexion. Les worktrees externes restent soumis aux droits du serveur. Aucun changement de permissions automatique.
+- Seul un fil chargé, au repos, sans message en attente et dont le dernier tour correspond à la demande peut recevoir un accord. Un nouveau message invalide le bouton. [La file Codex](https://developers.openai.com/codex/cli/reference/) transporte un ticket sans autorisation. Le hook revérifie le fil et ajoute l’accord précis. **Working ⚙️** apparaît dès la mise en file et reste affiché après le tour. Seul le fil Codex permet de vérifier le résultat. En cas de doute, vérifier dans le fil. Aucune reprise automatique.
+- Si le serveur est indisponible, les alertes Codex attendent la vérification de leur origine jusqu’à expiration. Si le fil est déchargé ou le hook non approuvé, répondre dans Codex. Remote exige que le serveur fournisse les mêmes événements et identifiants. Claude Code via `project` utilise [Stop](https://code.claude.com/docs/en/hooks) en sortie seule.
+- Le service utilise [getUpdates](https://core.telegram.org/bots/api#getupdates) et garde les événements, les identifiants de routage et la position de lecture dans `~/.local/share/project-pilot/alerts/telegram.sqlite3`. Expiration de 1 à 1 440 minutes. Purge locale après 1 à 90 jours, sans effacer les messages Telegram. Un envoi ambigu après coupure peut être perdu pour éviter un doublon.
