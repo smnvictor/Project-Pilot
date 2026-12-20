@@ -10,7 +10,7 @@ import tomllib
 import unittest
 
 from engines import ROOT, settings, command
-from scripts.notify import event
+from alerts.events import parse
 
 
 class Pilot(unittest.TestCase):
@@ -232,13 +232,9 @@ pilot['install_worker'](pilot['codex_worker'](profile))
         self.assertFalse((self.repo/'data/research/1.A/READY.json').exists())
 
     def test_alert_filter(self):
-        codex = {'type':'agent-turn-complete','last-assistant-message':'secret\n[CONSENT]'}
-        self.assertEqual(event(codex),'Accord demandé')
-        self.assertIsNone(event({**codex,'agent_id':'subagent'}))
-        self.assertIsNone(event({**codex,'last-assistant-message':'[DONE] no'}))
-        self.assertEqual(event({'hook_event_name':'Stop','last_assistant_message':'[DONE]'}),
-                         'Projet terminé')
-        self.assertIsNone(event({'hook_event_name':'SubagentStop','last_assistant_message':'[DONE]'}))
+        self.assertEqual(parse('secret\nPP {}\n[CONSENT]'), ('CONSENT', {}))
+        self.assertIsNone(parse('PP {}\n[DONE] no'))
+        self.assertIsNone(parse('[DONE]'))
 
     def test_tmux_argv(self):
         tool = self.bin / 'tmux'

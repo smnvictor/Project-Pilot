@@ -1,0 +1,15 @@
+[Unit]
+Description=Project Pilot Telegram
+
+[Service]
+WorkingDirectory=%h/tools/project-pilot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/usr/bin/python3 -I scripts/telegram.py run
+Restart=on-failure
+RestartSec=30
+UMask=0077
+NoNewPrivileges=yes
+LimitCORE=0
+
+[Install]
+WantedBy=default.target

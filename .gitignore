@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Project Pilot · secrets et état locaux
+telegram.json
+telegram.sqlite3*

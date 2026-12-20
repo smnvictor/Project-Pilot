@@ -2,7 +2,17 @@
 # les clients concernés. Une session tmux déjà active conserve ses paramètres.
 projects = "~/projects"
 engine = "codex"
-notifications = false
+# Surcharges possibles sous [notifications] dans ~/.config/project-pilot/config.toml.
+[notifications]
+enabled = false
+provider = "telegram"
+review = true
+done = true
+consent = true
+blocked = true
+buttons = false
+expiry_minutes = 60
+retention_days = 7
 
 # Réappliqué à chaque ouverture sur le serveur tmux dédié à Project Pilot.
 [tmux]

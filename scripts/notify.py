@@ -1,46 +1,74 @@
-#!/usr/bin/env python3
-"""Ne transmet ni contenu de la conversation, ni nom du projet."""
+#!/usr/bin/python3 -I
+"""Points d'entrée locaux de Codex et Claude. Aucun accès à Telegram."""
+from contextlib import closing
 import json
+import os
 from pathlib import Path
 import re
 import sys
-import urllib.parse
-import urllib.request
+import time
 
-EVENTS = {'CONSENT': 'Accord demandé', 'REVIEW': 'Étape à valider',
-          'BLOCKED': 'Intervention nécessaire', 'DONE': 'Projet terminé'}
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from alerts import events, store
+from engines import settings, notifications
 
 
-def event(payload):
-    if payload.get('agent_id') or payload.get('agent-id'):
+def submit(db, payload, options, root):
+    from alerts import codex
+
+    thread = payload['session_id']
+    if payload.get('hook_event_name') != 'UserPromptSubmit' or not events.uuid(thread):
         return
-    if payload.get('type') == 'agent-turn-complete':
-        msg = payload.get('last-assistant-message')
-    elif payload.get('hook_event_name') == 'Stop':
-        msg = payload.get('last_assistant_message')
+    match = re.fullmatch(r'Project Pilot \[([\w-]{24})\].*', payload['prompt'])
+    if not match or payload['prompt'] != codex.ticket(match[1]):
+        store.invalidate(db, thread)
+        return
+    row = store.get(db, match[1])
+    if not row or row['thread'] != thread or row['state'] not in ('routing', 'queued'):
+        return
+    turn = payload['turn_id']
+    if (options.get('buttons') is True and options.get('consent') is True
+            and events.uuid(turn) and turn != row['turn']
+            and payload['cwd'] == str(root / row['project'])
+            and codex.inspect_thread(row, root, turn) == 'ready'
+            and row['expires'] > time.time()):
+        if db.execute("""UPDATE events SET state='accepted',received=?,dirty=1
+                         WHERE id=? AND state IN ('routing','queued')""", (turn, row['id'])).rowcount:
+            print(json.dumps({'hookSpecificOutput': {'hookEventName': 'UserPromptSubmit',
+                                                     'additionalContext': codex.approval(row)}}))
     else:
-        return
-    match = re.search(r'^\[(CONSENT|REVIEW|BLOCKED|DONE)\]\s*\Z', msg or '', re.M)
-    return EVENTS[match[1]] if match else None
+        store.invalidate(db, thread)
 
 
-def main():
-    label = event(json.loads(sys.argv[2] if len(sys.argv) > 2 else sys.stdin.read()))
-    if not label:
+def handle(payload, cfg, mode='notify', claude=None):
+    options = notifications(cfg)
+    if not options or payload.get('agent_id') or payload.get('agent-id'):
         return
-    keyfile = Path.home() / '.config/project-pilot/pushover.json'
-    if keyfile.stat().st_mode & 0o077:
-        raise ValueError('Permissions')
-    keys = json.loads(keyfile.read_text())
-    body = urllib.parse.urlencode(dict(user=keys['user'], token=keys['token'],
-                                       message=label, title='Project Pilot')).encode()
-    with urllib.request.urlopen('https://api.pushover.net/1/messages.json', body, timeout=5) as r:
-        if json.load(r)['status'] != 1:
-            raise ValueError('Notification refusée')
+    root = Path(cfg['projects']).expanduser().resolve()
+    if Path(payload['cwd']).parent != root:
+        return
+    with closing(store.connect()) as db:
+        if mode == 'submit':
+            submit(db, payload, options, root)
+            return
+        if mode == 'notify' and payload.get('type') == 'agent-turn-complete':
+            db.execute("""UPDATE events SET state='received',dirty=1
+                          WHERE thread=? AND received=? AND state='accepted'""",
+                       (payload['thread-id'], payload['turn-id']))
+        event = events.identify(payload, root, claude)
+        if event:
+            store.add(db, options, event)
 
 
 if __name__ == '__main__':
+    os.umask(0o077)
     try:
-        main()
-    except (ValueError, KeyError, OSError, TypeError):
-        print('Project Pilot : notification non envoyée.', file=sys.stderr)
+        if sys.argv[1:] == ['submit']:
+            handle(json.load(sys.stdin), settings(), 'submit')
+        elif sys.argv[1:2] == ['claude']:
+            handle(json.load(sys.stdin), settings(), 'claude', sys.argv[2])
+        elif len(sys.argv) == 2:
+            handle(json.loads(sys.argv[1]), settings())
+    except Exception:
+        # Ne jamais afficher une exception contenant un message ou perturber un tour.
+        pass

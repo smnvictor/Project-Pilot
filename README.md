@@ -7,6 +7,8 @@ Un projet, une conversation principale, plusieurs missions en parallèle. Le cod
 | [Termius](docs/setup.md#termius) · terminal SSH via Tailscale | Lance `project new Atlas` pour créer un projet ou `project open Atlas` pour retrouver son terminal tmux. |
 | [Codex Remote](docs/setup.md#codex-remote) · app ChatGPT | Sélectionne le VPS et le dossier du projet. Envoie `$project-init` pour le cadrage ou `$orchestrator` pour un projet déjà cadré. |
 
+[Telegram en option](docs/setup.md#telegram) reçoit les fins d’étape et de projet, les blocages et les demandes d’accord de tous les projets. Dans un fil Codex chargé et disponible, **✅ GO** valide uniquement l’opération affichée. Claude Code prend en charge les alertes sortantes.
+
 Dans Codex Remote, ouvre un dossier du VPS par dépôt, par exemple `~/projects/Atlas`. Les fils du dossier partagent les fichiers et gardent chacun leur historique. Inutile de créer un projet ChatGPT séparé. Garde un seul fil d’orchestration actif par dépôt. Pour retrouver le terminal du PC, utilise Termius.
 
 **Le lanceur `project`** utilise par défaut GPT-6.3 Astra High pour l’orchestrateur et tous les workers. **Claude Code** est une alternative avec un accès Anthropic et des modèles distincts. Les deux utilisent les mêmes instructions. Les modèles, le moteur et l’affichage tmux se règlent dans [config.toml](config.toml).
@@ -19,6 +21,8 @@ Dans Codex Remote, ouvre un dossier du VPS par dépôt, par exemple `~/projects/
 flowchart TD
     PC["PC · Terminal"] -->|SSH via Tailscale| HOST["VPS Oracle"]
     PHONE["iPhone"] --> SSH["Termius"]
+    PHONE <-->|Alertes et GO| BOT["Bot Telegram personnel"]
+    HOST <-->|API Telegram · long polling| BOT
     PHONE --> REMOTE["ChatGPT · Codex Remote"]
     SSH -->|SSH via Tailscale| HOST
     REMOTE -->|Relais sécurisé OpenAI| HOST

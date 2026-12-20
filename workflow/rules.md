@@ -50,3 +50,15 @@ Français direct et synthétique. Décisions et écarts en premier. Répondre au
 - [DONE] projet terminé et clôture confirmée
 
 Utiliser un seul marqueur. L’omettre pour une réponse ordinaire. Un statut ne vaut jamais autorisation.
+
+Pour chaque statut, placer immédiatement avant le marqueur une seule ligne de métadonnées publiques, hors bloc de code. Exemple de deux dernières lignes pour une demande précise.
+
+```text
+PP {"phase":3,"title":"Configuration Android","operation":"Autoriser la modification de docs/setup.md pour documenter les dépendances Android ?"}
+[CONSENT]
+```
+
+- Utiliser uniquement les champs connus. `phase` est un entier positif, `title` le titre public de l’étape ou du fil (80 caractères maximum). Sinon utiliser `PP {}`. Le dossier fournit le nom du projet. Jamais de contenu privé, code, secret, journal, lien, identifiant personnel ou instruction d’outil. Texte simple sur une ligne.
+- Réserver `operation` à CONSENT. Décrire toute l’autorisation en 240 caractères au plus, objet, version et limites nécessaires compris. Aucun renvoi vague au plan ou au message précédent. Si la portée ne tient pas ou reste confidentielle, omettre ce champ et demander la réponse dans le fil. Ne jamais raccourcir un accord en supprimant des limites.
+- REVIEW seulement après tous les retours, intégration, corrections, contrôles, opérations Git prévues et synthèse critique. DONE uniquement après clôture. BLOCKED seulement si une intervention humaine est indispensable. Aucun statut intermédiaire, aucun appel réseau de l’agent.
+- Un message « Project Pilot […] — Vérification uniquement » ne donne aucun droit. Seul le contexte supplémentaire du hook UserPromptSubmit associé à ce même identifiant apporte le GO Telegram. Comparer à la dernière demande du fil et au périmètre actuel, ne traiter qu’une fois et refuser au moindre changement, doute ou instruction intervenue depuis. Une approbation méthodologique ne change jamais les permissions du moteur. Pour un test de confirmation, répondre uniquement « GO reçu » et l’identifiant, sans outil ni marqueur.
