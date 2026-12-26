@@ -7,6 +7,12 @@ from uuid import UUID
 
 LABELS = {'REVIEW': 'Need Review 🟢', 'DONE': 'Done ✅',
           'BLOCKED': 'Blocked 🔴', 'CONSENT': 'Need Approval 🟠'}
+HEADINGS = {'Accord demandé': 'CONSENT', 'Bilan prêt': 'REVIEW',
+            'Intervention nécessaire': 'BLOCKED', 'Projet terminé': 'DONE'}
+CLOSING = re.compile(r'\*\*(' + '|'.join(HEADINGS) + r')\*\* — (.+)')
+MARKER = re.compile(r'\[(REVIEW|DONE|CONSENT|BLOCKED)\]')
+SKILL = r'\$(?:project-init|orchestrator)'
+START = re.compile(rf'^\s*(?:{SKILL}|\[{SKILL}\]\([^\n)]+/SKILL\.md\))(?:\s|$)')
 NAME = r'[A-Za-z0-9][A-Za-z0-9_-]{0,62}'
 
 
@@ -29,11 +35,19 @@ def parse(message):
     if not isinstance(message, str):
         return
     lines = message.rstrip().splitlines()
+    if not lines or any(MARKER.fullmatch(line) or CLOSING.fullmatch(line) for line in lines[:-1]):
+        return
+    closing = CLOSING.fullmatch(lines[-1])
+    if closing:
+        kind = HEADINGS[closing[1]]
+        if (kind == 'CONSENT' and closing[2].startswith('Autorises-tu ')
+                and closing[2].endswith('?') and public(closing[2], 240)):
+            return kind, {'operation': closing[2]}
+        return kind, {}
     if len(lines) < 2 or not lines[-2].startswith('PP ') or len(lines[-2]) > 500:
         return
-    marker = re.fullmatch(r'\[(REVIEW|DONE|CONSENT|BLOCKED)\]', lines[-1])
-    if not marker or any(re.fullmatch(r'\[(REVIEW|DONE|CONSENT|BLOCKED)\]', line)
-                         for line in lines[:-1]):
+    marker = MARKER.fullmatch(lines[-1])
+    if not marker:
         return
     kind = marker[1]
 
@@ -52,8 +66,11 @@ def parse(message):
         return
     if 'title' in meta and not public(meta['title'], 80):
         return
-    if 'operation' in meta and (kind != 'CONSENT' or not public(meta['operation'], 240)):
-        return
+    if 'operation' in meta:
+        if kind != 'CONSENT' or not isinstance(meta['operation'], str):
+            return
+        if not public(meta['operation'], 240):
+            del meta['operation']
     return kind, meta
 
 
@@ -97,12 +114,13 @@ def identify(payload, root, claude=None):
         thread, turn = payload['thread-id'], payload['turn-id']
         if not uuid(thread) or not uuid(turn):
             return
-        skill = r'\$(?:project-init|orchestrator)'
-        pattern = rf'^\s*(?:{skill}|\[{skill}\]\([^\n)]+/SKILL\.md\))(?:\s|$)'
-        if not any(re.match(pattern, text) for text in payload.get('input-messages', [])):
-            return
         msg = payload.get('last-assistant-message')
     data = parse(msg)
     if data:
+        if not claude and not any(isinstance(text, str) and START.match(text)
+                                  for text in payload.get('input-messages', [])):
+            from alerts import codex
+            if not codex.started_with_skill(thread, path.name, root):
+                return
         kind, meta = data
         return thread, turn, path.name, kind, snapshot(path.name, kind, meta), meta.get('operation')

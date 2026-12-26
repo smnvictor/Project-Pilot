@@ -6,7 +6,7 @@ from pathlib import Path
 import re
 import subprocess as sp
 
-from alerts.events import parse, snapshot
+from alerts.events import START, parse, snapshot
 from engines import NOTIFY
 
 
@@ -27,7 +27,7 @@ def target(thread, row, root):
             and not thread['ephemeral'])
 
 
-async def inspect(ws, row, root, receiving=None):
+async def inspect(ws, row, root, receiving=None, *, check_skill=False):
     seq = 0
 
     async def call(method, **params):
@@ -45,6 +45,17 @@ async def inspect(ws, row, root, receiving=None):
     uid = row['thread']
     thread = (await call('thread/read', threadId=uid))['thread']
     if not target(thread, row, root):
+        return 'foreign'
+    if check_skill:
+        turns = (await call('thread/turns/list', threadId=uid, sortDirection='asc',
+                            limit=3, itemsView='full'))['data']
+        for turn in turns:
+            for item in turn['items']:
+                if item['type'] != 'userMessage':
+                    continue
+                for part in item['content']:
+                    if part['type'] == 'text' and START.match(part['text']):
+                        return 'orchestrator'
         return 'foreign'
     if row['kind'] != 'CONSENT' or not row['operation']:
         return 'outgoing'
@@ -80,18 +91,23 @@ async def inspect(ws, row, root, receiving=None):
     return 'ready'
 
 
-async def check(row, root, receiving):
+async def check(row, root, receiving, check_skill=False):
     import websockets
     home = Path(os.getenv('CODEX_HOME', Path.home() / '.codex'))
     socket = home / 'app-server-control/app-server-control.sock'
     async with websockets.unix_connect(str(socket), uri='ws://localhost/', open_timeout=2, close_timeout=1,
                                        max_size=16 * 1024 * 1024) as ws:
-        return await inspect(ws, row, root, receiving)
+        return await inspect(ws, row, root, receiving, check_skill=check_skill)
 
 
-def inspect_thread(row, root, receiving=None):
+def started_with_skill(thread, project, root):
+    row = dict(thread=thread, project=project)
+    return inspect_thread(row, root, check_skill=True) == 'orchestrator'
+
+
+def inspect_thread(row, root, receiving=None, *, check_skill=False):
     async def bounded():
-        return await asyncio.wait_for(check(row, root, receiving), timeout=5)
+        return await asyncio.wait_for(check(row, root, receiving, check_skill), timeout=5)
 
     try:
         return asyncio.run(bounded())
