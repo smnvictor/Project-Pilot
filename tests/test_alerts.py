@@ -138,7 +138,7 @@ class Alerts(unittest.TestCase):
             self.assertIsNone(events.parse(text + '\nsuite'))
         self.assertIsNone(events.parse('**Bilan prêt** — Voilà.\nPP {}\n[REVIEW]'))
 
-    def test_unsafe_scope_is_only_a_private_prompt_to_open_codex(self):
+    def test_unsafe_scope_shows_only_status_without_buttons(self):
         for question in ('Autorises-tu la fusion de dev ' + 'c' * 40 + ' vers main ?',
                          'Autorises-tu ce token sensible ?', 'Réponds dans Codex.',
                          'Autorises-tu ' + 'une opération ' * 25 + '?'):
@@ -147,7 +147,7 @@ class Alerts(unittest.TestCase):
             row = self.publish(self.create(self.payload(**{'last-assistant-message': text})))
             self.assertNotIn(question, str(dict(row)))
             self.assertNotIn('reply_markup', self.bot.call.call_args.kwargs)
-            self.assertIn('Open Codex', self.bot.call.call_args.kwargs['text'])
+            self.assertEqual(self.bot.call.call_args.kwargs['text'], 'Atlas · Need Approval 🟠')
         self.assertEqual(events.parse('PP ' + json.dumps({'operation': 'x' * 40})
                                       + '\n[CONSENT]'), ('CONSENT', {}))
 
@@ -170,7 +170,9 @@ class Alerts(unittest.TestCase):
 
     def test_no_scope_no_button(self):
         self.check.return_value = 'outgoing'
-        row = self.publish(self.create(self.payload(**{'last-assistant-message': 'PP {}\n[CONSENT]'})))
+        row = self.publish(self.create(self.payload(project='Trading-Lab', **{
+            'last-assistant-message': 'PP {}\n[CONSENT]'})))
+        self.assertEqual(self.bot.call.call_args.kwargs['text'], 'Trading-Lab · Need Approval 🟠')
         self.assertEqual(row['state'], 'sent')
         self.assertNotIn('reply_markup', self.bot.call.call_args.kwargs)
 
