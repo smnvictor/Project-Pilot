@@ -138,7 +138,9 @@ class Alerts(unittest.TestCase):
 
     def test_no_scope_no_button(self):
         self.check.return_value = 'outgoing'
-        row = self.publish(self.create(self.payload(**{'last-assistant-message': 'PP {}\n[CONSENT]'})))
+        row = self.publish(self.create(self.payload(project='Trading-Lab', **{
+            'last-assistant-message': 'PP {}\n[CONSENT]'})))
+        self.assertEqual(self.bot.call.call_args.kwargs['text'], 'Trading-Lab · Need Approval 🟠')
         self.assertEqual(row['state'], 'sent')
         self.assertNotIn('reply_markup', self.bot.call.call_args.kwargs)
 

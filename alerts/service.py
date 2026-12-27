@@ -47,8 +47,6 @@ def send(db, bot, options, root, row):
               and options.get('buttons') is True)
     if button:
         params['reply_markup'] = keyboard(key)
-    elif row['kind'] == 'CONSENT':
-        params['text'] += '\nOpen Codex'
     if not store.change(db, key, 'new', 'sending'):
         return
     try:
