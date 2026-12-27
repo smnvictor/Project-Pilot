@@ -1,0 +1,8 @@
+[Unit]
+Description=Clear downloaded APT archives
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/apt-get clean
+NoNewPrivileges=yes
+ProtectHome=yes

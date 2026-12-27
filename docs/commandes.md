@@ -40,6 +40,8 @@ The launcher saves your choice for the project. Without the option, it uses the 
 
 `project split 3.A 3.B` creates two Git branches, `worker/3.A` and `worker/3.B`, each with a separate worktree. The orchestrator runs this command from the project root on a clean `dev` branch. Both assignments start at the same commit.
 
+Run `project cleanup 3` from the main checkout to preview phase 3. It uses local Git refs only and preserves all worktrees. After owner approval and integration, `project cleanup 3 --apply` checks the remote and removes eligible worktrees. Use `project scratch 3.A` for disposable files. See [maintenance and timers](maintenance.md) for `project maintain`.
+
 Supply one or more distinct assignment IDs. Each ID consists of a positive phase number, a period and one uppercase letter. An existing assignment branch or directory blocks setup.
 
 ## Share research reports
@@ -109,6 +111,8 @@ Le choix est enregistré pour le projet. Sans option, le lanceur utilise le mote
 ## Préparer les missions
 
 `project split 3.A 3.B` crée deux branches Git, `worker/3.A` et `worker/3.B`, avec un répertoire de travail distinct pour chacune. L’orchestrateur lance cette commande depuis la racine du projet sur une branche `dev` propre. Les deux missions partent du même commit.
+
+Depuis le dépôt principal, `project cleanup 3` simule le nettoyage de la phase 3. La commande consulte les références Git locales et conserve tous les worktrees. Après clôture humaine et intégration, `project cleanup 3 --apply` vérifie le distant et retire les worktrees admissibles. Utilise `project scratch 3.A` pour les fichiers jetables. Voir [entretien et minuteurs](maintenance.md#user-content-fr) pour `project maintain`.
 
 Fournis une ou plusieurs missions distinctes. Chaque identifiant associe un numéro d’étape positif et une lettre majuscule, séparés par un point. Une branche ou un répertoire de mission déjà présent bloque la préparation.
 

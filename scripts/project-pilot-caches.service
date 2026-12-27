@@ -1,0 +1,11 @@
+[Unit]
+Description=Project Pilot monthly Python and npm caches
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/tools/project-pilot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/tools/project-pilot/project maintain --monthly --apply
+NoNewPrivileges=yes
+UMask=0077
+TimeoutStartSec=15min
