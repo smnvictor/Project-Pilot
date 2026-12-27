@@ -116,6 +116,24 @@ def warn_protected():
           'de vérifier leurs fichiers ouverts.', file=sys.stderr)
 
 
+def is_user_manager(proc):
+    """Le gestionnaire lui-même, jamais ses services ni un simple homonyme."""
+    if not proc.name.isdecimal() or int(proc.name) <= 0:
+        return False
+    try:
+        if (proc/'comm').read_bytes().strip() != b'systemd':
+            return False
+        pid = sp.check_output(
+            ['/usr/bin/systemctl', '--system', '--no-pager', 'show',
+             '--property=MainPID', '--value', f'user@{os.getuid()}.service'],
+            env={'LC_ALL': 'C', 'PATH': '/usr/bin:/bin'}, stdin=sp.DEVNULL,
+            stderr=sp.DEVNULL, timeout=3,
+        )
+    except (OSError, sp.SubprocessError):
+        return False
+    return pid.strip() == proc.name.encode('ascii')
+
+
 def process_activity(proc, tree):
     """Examiner les liens accessibles même si un autre lien est protégé."""
     uid = os.getuid()
@@ -138,8 +156,10 @@ def process_activity(proc, tree):
     if not denied:
         return ''
     # Linux peut attribuer les entrées privées d'un processus non dumpable
-    # à un autre UID. Un refus ordinaire reste bloquant.
-    if (proc/'fd').stat().st_uid == uid:
+    # à un autre UID. Le gestionnaire utilisateur peut garder le même UID
+    # malgré des liens illisibles. Vérifier son PID et conserver le contrôle
+    # des arguments ci-dessous. Tout autre refus du même UID reste bloquant.
+    if (proc/'fd').stat().st_uid == uid and not is_user_manager(proc):
         return 'activité non vérifiable'
     # Ne jamais journaliser les arguments. Une référence explicite suffit
     # à protéger le dossier même si les descripteurs sont inaccessibles.

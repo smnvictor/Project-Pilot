@@ -195,6 +195,50 @@ sys.stdin.read()
             finally:
                 child.stdin.close()
 
+    def manager_fixture(self):
+        proc = self.home/'112233'
+        (proc/'fd').mkdir(parents=True)
+        (proc/'fd/5').symlink_to('/dev/null')
+        (proc/'comm').write_bytes(b'systemd\n')
+        (proc/'cmdline').write_bytes(b'/lib/systemd/systemd\0--user\0')
+        return proc
+
+    def test_user_manager_partial_visibility(self):
+        from unittest.mock import patch
+        import cleanup
+        proc = self.manager_fixture()
+        with patch.object(Path, 'readlink', side_effect=PermissionError), \
+                patch('cleanup.sp.check_output', return_value=b'112233\n') as show, \
+                patch('cleanup.warn_protected') as warning:
+            self.assertEqual(cleanup.process_activity(proc, self.repo), '')
+            self.assertIn(f'user@{os.getuid()}.service', show.call_args.args[0])
+            self.assertIn('--system', show.call_args.args[0])
+            warning.assert_called_once()
+            (proc/'cmdline').write_bytes(b'systemd\0--user\0' + os.fsencode(self.repo))
+            self.assertEqual(cleanup.process_activity(proc, self.repo), 'activité non vérifiable')
+
+    def test_user_manager_refuses_unconfirmed_identity(self):
+        from unittest.mock import patch
+        import cleanup
+        proc = self.manager_fixture()
+        with patch.object(Path, 'readlink', side_effect=PermissionError), \
+                patch('cleanup.sp.check_output', return_value=b'112234\n') as show:
+            self.assertEqual(cleanup.process_activity(proc, self.repo), 'activité non vérifiable')
+            for error in (FileNotFoundError(), sp.TimeoutExpired('systemctl', 3),
+                          sp.CalledProcessError(1, 'systemctl')):
+                show.side_effect = error
+                self.assertEqual(cleanup.process_activity(proc, self.repo), 'activité non vérifiable')
+
+    def test_user_manager_visible_reference_blocks_cleanup(self):
+        from unittest.mock import patch
+        import cleanup
+        proc = self.manager_fixture()
+        (proc/'cwd').symlink_to(self.repo)
+        with patch.object(Path, 'iterdir', side_effect=PermissionError), \
+                patch('cleanup.sp.check_output') as show:
+            self.assertEqual(cleanup.process_activity(proc, self.repo), 'utilisé par un processus')
+            show.assert_not_called()
+
     def test_partial_visibility_still_checks_readable_links(self):
         from unittest.mock import patch
         import cleanup
@@ -361,7 +405,9 @@ sys.stdin.read()
             (self.home/name).mkdir(parents=True)
         with patch('maintenance.Path.home',return_value=self.home), \
                 patch('maintenance.shutil.which',return_value=None), \
-                patch('maintenance.sp.run') as run:
+                patch('maintenance.sp') as commands:
+            # Isoler pip et npm sans intercepter systemctl dans cleanup.
+            run = commands.run
             maintenance.monthly(False)
             run.assert_not_called()
             run.return_value.returncode = 1
