@@ -53,7 +53,8 @@ Chaque worker pousse sa branche depuis son worktree. L’orchestrateur intègre 
 |---|---|
 | `project new Atlas` | Créer un dossier, ouvrir le dialogue de cadrage puis proposer les quatre documents et le plan |
 | `project new AtlasBis --engine claude` | Démarrer avec Claude Code |
-| `project list` | Voir les dossiers et terminaux actifs |
+| `project list` | Voir l’état de chaque session tmux (● active ou ○ inactive) |
+| `project off <nom>` | Fermer la session tmux du projet et interrompre le travail en cours sans supprimer le dossier. Exemple avec `project off FamilyTree` |
 | `project open Atlas` | Retrouver le terminal actif ou reprendre le dernier fil du moteur dans le dossier |
 | `project start Atlas` | Créer un nouveau fil d’orchestration pour un dépôt déjà cloné, si la session est fermée |
 | `project split 3.A 3.B` | Depuis la racine sur dev propre, préparer les worktrees de deux missions validées |

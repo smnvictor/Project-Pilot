@@ -86,6 +86,16 @@ def run(cfg, root, args):
     if folder.is_symlink():
         sys.exit('Répertoire projet symbolique refusé.')
     session = 'p-' + name
+    target = '=' + session
+    active = sp.run(TMUX + ['has-session', '-t', target], stderr=sp.DEVNULL).returncode == 0
+    if args.action == 'off':
+        if active:
+            sp.run(TMUX + ['kill-session', '-t', target], check=True)
+        elif not folder.is_dir():
+            sys.exit('Projet inconnu. Vérifier le nom avec project list.')
+        print(name, '○ inactive')
+        return
+
     # Une seule invocation, limitée au serveur tmux de Project Pilot.
     ui = cfg.get('tmux', {})
     options = []
@@ -94,10 +104,10 @@ def run(cfg, root, args):
         if not isinstance(value, bool):
             sys.exit(f'tmux.{key} doit valoir true ou false')
         options += ['set-option', '-g', key, 'on' if value else 'off', ';']
-    if sp.run(TMUX + ['has-session', '-t', '=' + session], stderr=sp.DEVNULL).returncode == 0:
+    if active:
         if args.action != 'open':
             sys.exit('Session active. Utiliser project open ' + name)
-        os.execvp('tmux', TMUX + options + ['attach-session', '-t', '=' + session])
+        os.execvp('tmux', TMUX + options + ['attach-session', '-t', target])
 
     profile = DATA / 'projects' / name / 'engine'
     engine = args.engine or (profile.read_text().strip() if profile.exists() else cfg['engine'])
@@ -136,6 +146,8 @@ def main():
             sub.add_argument('--engine', choices=['codex','claude'])
         else:
             sub.set_defaults(engine=None)
+    off = subs.add_parser('off', help='fermer la session tmux du projet')
+    off.add_argument('name')
     subs.add_parser('list', help='lister les dossiers et les sessions')
     subs.add_parser('sync', help='installer ou actualiser les liens et le worker')
     split = subs.add_parser('split', help='depuis dev, créer les worktrees de la phase')
@@ -152,7 +164,7 @@ def main():
                       capture_output=True, text=True).stdout.splitlines()
         for p in sorted(root.glob('*')):
             if p.is_dir() and re.fullmatch(NAME, p.name):
-                print(p.name, '● active' if 'p-' + p.name in live else '○ dossier')
+                print(p.name, '● active' if 'p-' + p.name in live else '○ inactive')
     elif args.action == 'report':
         reports.run(args)
     elif args.action == 'split':
