@@ -167,6 +167,53 @@ pilot['install_worker'](pilot['codex_worker'](profile))
         with (self.a/'.gitignore').open():
             self.assertIn('processus', self.audit())
 
+    def test_protected_process_scope(self):
+        # Un processus Linux protégé du même compte ne doit pas masquer
+        # un fichier ouvert dans une autre mission ni bloquer tout le VPS.
+        self.prepare_cleanup()
+        script = """
+import ctypes, sys
+if ctypes.CDLL(None).prctl(4, 0, 0, 0, 0):
+    sys.exit(1)
+print('ready', flush=True)
+sys.stdin.read()
+"""
+        with sp.Popen(['python3', '-c', script, str(self.a)], env=self.env,
+                      cwd=self.home, stdin=sp.PIPE, stdout=sp.PIPE) as child:
+            try:
+                self.assertEqual(child.stdout.readline(), b'ready\n')
+                with self.assertRaises(PermissionError):
+                    (Path('/proc')/str(child.pid)/'cwd').readlink()
+                result = self.audit()
+                self.assertIn('3.A CONSERVER — activité non vérifiable', result)
+                self.assertIn('3.B CANDIDAT', result)
+                with (self.trees/'3.B/.gitignore').open():
+                    self.assertIn('3.B CONSERVER — utilisé par un processus', self.audit())
+                self.close_phase(fail=True)
+                self.assertTrue(self.a.exists())
+                self.assertFalse((self.trees/'3.B').exists())
+            finally:
+                child.stdin.close()
+
+    def test_partial_visibility_still_checks_readable_links(self):
+        from unittest.mock import patch
+        import cleanup
+        proc = self.home/'fake-proc'
+        proc.mkdir()
+        (proc/'fd').mkdir()
+        (proc/'cwd').symlink_to(self.home)
+        with patch.object(Path, 'iterdir', side_effect=PermissionError):
+            self.assertEqual(cleanup.process_activity(proc, self.home), 'utilisé par un processus')
+            self.assertEqual(cleanup.process_activity(proc, self.repo), 'activité non vérifiable')
+
+    def test_unavailable_proc_does_not_authorize_cleanup(self):
+        from unittest.mock import patch
+        import cleanup
+        with patch.object(Path, 'iterdir', return_value=iter([])):
+            self.assertEqual(cleanup.in_use(self.repo), 'activité non vérifiable')
+        with patch('cleanup.process_activity', side_effect=PermissionError):
+            self.assertEqual(cleanup.in_use(self.repo), 'activité non vérifiable')
+
     def test_cleanup_link(self):
         self.prepare_cleanup()
         (self.trees/'3.C').symlink_to(self.a)

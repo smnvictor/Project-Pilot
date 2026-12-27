@@ -59,8 +59,9 @@ def monthly(apply):
         if not folder.is_dir():
             continue
         cleanup.owned(folder)
-        if cleanup.in_use(folder):
-            print(name, 'cache en cours d’utilisation, conservé')
+        reason = cleanup.in_use(folder)
+        if reason:
+            print(name, 'cache conservé —', reason)
             continue
         if not apply:
             print(name, 'entretien prévu')

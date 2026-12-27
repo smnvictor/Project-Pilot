@@ -9,6 +9,8 @@ import shutil
 import secrets
 import subprocess as sp
 import tempfile
+import sys
+from functools import lru_cache
 
 NAME = r'[A-Za-z0-9][A-Za-z0-9_-]{0,62}'
 MISSION = r'[1-9][0-9]*\.[A-Z]'
@@ -108,26 +110,69 @@ def scratch(root, mission):
     print(path)
 
 
+@lru_cache(maxsize=1)
+def warn_protected():
+    print('Visibilité partielle : certains processus protégés ne permettent pas '
+          'de vérifier leurs fichiers ouverts.', file=sys.stderr)
+
+
+def process_activity(proc, tree):
+    """Examiner les liens accessibles même si un autre lien est protégé."""
+    uid = os.getuid()
+    if proc.stat().st_uid != uid:
+        return ''
+    denied = False
+    links = [proc/'cwd', proc/'exe']
+    try:
+        links.extend((proc/'fd').iterdir())
+    except PermissionError:
+        denied = True
+    for link in links:
+        try:
+            if link.readlink().is_relative_to(tree):
+                return 'utilisé par un processus'
+        except FileNotFoundError:
+            continue  # Descripteur fermé pendant la lecture.
+        except PermissionError:
+            denied = True
+    if not denied:
+        return ''
+    # Linux peut attribuer les entrées privées d'un processus non dumpable
+    # à un autre UID. Un refus ordinaire reste bloquant.
+    if (proc/'fd').stat().st_uid == uid:
+        return 'activité non vérifiable'
+    # Ne jamais journaliser les arguments. Une référence explicite suffit
+    # à protéger le dossier même si les descripteurs sont inaccessibles.
+    args = (proc/'cmdline').read_bytes()
+    if not args or os.fsencode(tree) in args:
+        return 'activité non vérifiable'
+    warn_protected()
+    return ''
+
+
 def in_use(tree):
     for line in Path('/proc/self/mountinfo').read_text().splitlines():
         target = re.sub(r'\\([0-7]{3})', lambda m: chr(int(m[1], 8)), line.split()[4])
         if Path(target).is_relative_to(tree):
             return 'point de montage'
-    for proc in Path('/proc').glob('[0-9]*'):
-        try:
-            if proc.stat().st_uid != os.getuid():
-                continue
-            for link in [proc/'cwd', proc/'exe', *(proc/'fd').iterdir()]:
-                try:
-                    if link.readlink().is_relative_to(tree):
-                        return 'utilisé par un processus'
-                except FileNotFoundError:
-                    continue
-        except (FileNotFoundError, ProcessLookupError):
+    unknown = False
+    seen_self = False
+    for proc in Path('/proc').iterdir():
+        if not proc.name.isdecimal():
             continue
+        seen_self |= proc.name == str(os.getpid())
+        try:
+            activity = process_activity(proc, tree)
+        except (FileNotFoundError, ProcessLookupError):
+            continue  # Processus terminé pendant le contrôle.
         except PermissionError:
-            return 'activité non vérifiable'
-    return ''
+            unknown = True
+            continue
+        if activity == 'utilisé par un processus':
+            return activity
+        if activity:
+            unknown = True
+    return 'activité non vérifiable' if unknown or not seen_self else ''
 
 
 class Keep(ValueError):

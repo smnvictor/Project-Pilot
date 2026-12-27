@@ -15,6 +15,8 @@ Run these commands as the project owner in the main checkout. Replace 3 and 3.A 
 - `project cleanup 3` previews local candidates. After the owner closes the whole phase, stop its workers, preserve outputs and finish report handoffs. Check the list, then run `project cleanup 3 --apply`. This declares closure for that phase. No extra prompt.
 - The tool checks the checkout and worker branch, locks, mounts, visible processes of the same user, Git status and ignored files. Only recognized generated paths are eligible. The commit must be in local dev and origin/dev, verified against the live remote. A stale remote ref requires a fetch and another review. Branches survive. Review retained items individually. A nonzero exit can mean partial cleanup.
 
+Linux can hide open files of protected processes. Project Pilot warns once per invocation and checks visible paths and explicit references in the protected process arguments without logging them. A protected process using a relative path can escape detection. Stop workers before closure. For ongoing work, run `git worktree lock PATH` from the main checkout and unlock it with `git worktree unlock PATH` when done.
+
 ## Scheduled maintenance
 
 `project maintain` previews the daily pass. Add `--monthly` for the separate cache pass. Add `--apply` to execute either pass. The daily pass retries interrupted or busy closures only after the delay with the same worktree identity and commit. Age alone never authorizes worktree removal. Registered scratch without a worktree expires after the delay since the last reservation or file modification. Open or uncertain items stay. Receipts live in `~/.local/share/project-pilot/maintenance`. No global /tmp sweep, branch deletion, Codex history deletion or package removal.
@@ -55,6 +57,8 @@ Depuis la racine principale, utilise le compte du projet. Remplace 3 et 3.A par 
 - `project scratch 3.A` réserve ou renouvelle un dossier privé sous `.worktrees/PROJET/.scratch`. Utilise le chemin affiché uniquement pour des fichiers jetables. Préserve le marqueur caché. Garde secrets, originaux et livrables ailleurs.
 - `project cleanup 3` simule le retrait local. Après clôture de la phase entière par le propriétaire, arrête ses workers, conserve les résultats et termine les transmissions de rapports. Vérifie la liste puis lance `project cleanup 3 --apply`. Cette commande déclare la clôture sans confirmation supplémentaire.
 - L’outil vérifie le dépôt et la branche du worker, les verrous, les montages, les processus visibles du même utilisateur, l’état Git et les fichiers ignorés. Seuls les chemins générés reconnus sont admis. Le commit doit être intégré dans dev local et origin/dev, vérifié sur le distant. Si la référence locale est périmée, actualise-la puis vérifie à nouveau. Les branches restent intactes. Examine chaque mission conservée. Un code de sortie non nul peut signaler un nettoyage partiel.
+
+Linux peut masquer les fichiers ouverts des processus protégés. Project Pilot avertit une fois par commande et vérifie les chemins visibles et les références explicites dans les arguments du processus protégé sans les journaliser. Un processus protégé utilisant un chemin relatif peut passer inaperçu. Arrête les workers avant la clôture. Pour protéger un travail en cours, utilise `git worktree lock CHEMIN` depuis le dépôt principal puis `git worktree unlock CHEMIN` une fois terminé.
 
 ## Entretien périodique
 
