@@ -127,6 +127,38 @@ class Alerts(unittest.TestCase):
         self.click(q)
         self.queue.assert_called_once()
 
+    def test_readable_closing(self):
+        for heading, kind in events.HEADINGS.items():
+            text = f"**{heading}** — Autorises-tu le changement de couleur du modèle 3 ?"
+            row = self.create(self.payload(**{'last-assistant-message': 'Privé\n' + text}))
+            self.assertEqual(row['kind'], kind)
+            self.assertNotIn('Privé', row['body'])
+            self.assertEqual(bool(row['operation']), kind == 'CONSENT')
+            self.assertIsNone(events.parse(text + '\n' + text))
+            self.assertIsNone(events.parse(text + '\nsuite'))
+        self.assertIsNone(events.parse('**Bilan prêt** — Voilà.\nPP {}\n[REVIEW]'))
+
+    def test_unsafe_scope_shows_only_status_without_buttons(self):
+        for question in ('Autorises-tu la fusion de dev ' + 'c' * 40 + ' vers main ?',
+                         'Autorises-tu ce token sensible ?', 'Réponds dans Codex.',
+                         'Autorises-tu ' + 'une opération ' * 25 + '?'):
+            text = '**Accord demandé** — ' + question
+            self.assertEqual(events.parse(text), ('CONSENT', {}))
+            row = self.publish(self.create(self.payload(**{'last-assistant-message': text})))
+            self.assertNotIn(question, str(dict(row)))
+            self.assertNotIn('reply_markup', self.bot.call.call_args.kwargs)
+            self.assertEqual(self.bot.call.call_args.kwargs['text'], 'Atlas · Need Approval 🟠')
+        self.assertEqual(events.parse('PP ' + json.dumps({'operation': 'x' * 40})
+                                      + '\n[CONSENT]'), ('CONSENT', {}))
+
+    def test_resumed_turn_requires_skill_evidence(self):
+        data = self.payload(**{'input-messages': ['continue'],
+                               'last-assistant-message': '**Bilan prêt** — À relire.'})
+        self.assertIsNone(self.create(data))
+        self.check.return_value = 'orchestrator'
+        self.assertEqual(self.create(data)['kind'], 'REVIEW')
+        self.assertIsNone(self.create(dict(data, agent_id='worker', **{'thread-id': uid()})))
+
     def test_title_punctuation(self):
         for title in ['Phase 6 — Nouvelles niches', 'Phase 6 : SEO', 'Android – MVP']:
             payload = self.payload('REVIEW', **{'last-assistant-message':
@@ -344,6 +376,26 @@ class Routing(unittest.TestCase):
 
     def inspect(self, turn=None):
         return asyncio.run(codex.inspect(self, self.row, Path('/projects'), turn))
+
+    def test_skill_from_first_user_messages(self):
+        def read():
+            return asyncio.run(codex.inspect(self, self.row, Path('/projects'), check_skill=True))
+        self.assertEqual(read(), 'foreign')
+        item = dict(type='userMessage', content=[dict(type='text', text='$orchestrator reprise')])
+        self.last['items'].append(item)
+        self.assertEqual(read(), 'orchestrator')
+        with patch.dict(self.thread, parentThreadId=uid()):
+            self.assertEqual(read(), 'foreign')
+        with patch.dict(item, type='agentMessage'):
+            self.assertEqual(read(), 'foreign')
+
+    def test_readable_consent_requires_exact_question(self):
+        scope = 'Autorises-tu le test local du modèle 2 ?'
+        self.last['items'][0]['text'] = '**Accord demandé** — ' + scope
+        self.row.update(operation=scope, body='🟠 Demo\n\n' + scope)
+        self.assertEqual(self.inspect(), 'ready')
+        self.last['items'][0]['text'] = '**Accord demandé** — Réponds dans Codex.'
+        self.assertEqual(self.inspect(), 'stale')
 
     def test_idle_active_and_unloaded(self):
         self.assertEqual(self.inspect(), 'ready')

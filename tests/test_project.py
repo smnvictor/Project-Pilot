@@ -343,7 +343,12 @@ exec sleep 30
             if proc.poll() is None:
                 proc.kill()
                 proc.wait()
-        tmux('kill-session','-t','p-demo')
+        self.call('project','off','dem',fail=True)
+        self.call('project','off','../demo',fail=True)
+        self.assertIn('demo ● active',self.call('project','list'))
+        self.call('project','off','demo')
+        self.assertEqual(self.call('project','list'), 'demo ○ inactive\nother ● active')
+        self.assertIn('inactive',self.call('project','off','demo'))
         launch('open demo')
         calls=(self.home / 'calls').read_text().splitlines()
         self.assertIn('$project-init',calls[0])

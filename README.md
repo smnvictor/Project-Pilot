@@ -51,14 +51,13 @@ Chaque worker pousse sa branche depuis son worktree. L’orchestrateur intègre 
 
 | Commande | Effet |
 |---|---|
-| `project new Atlas` | Créer un dossier, ouvrir le dialogue de cadrage puis proposer les quatre documents et le plan |
-| `project new AtlasBis --engine claude` | Démarrer avec Claude Code |
-| `project list` | Voir les dossiers et terminaux actifs |
-| `project open Atlas` | Retrouver le terminal actif ou reprendre le dernier fil du moteur dans le dossier |
-| `project start Atlas` | Créer un nouveau fil d’orchestration pour un dépôt déjà cloné, si la session est fermée |
-| `project split 3.A 3.B` | Depuis la racine sur dev propre, préparer les worktrees de deux missions validées |
-| `project report` | Transmettre, vérifier et retirer les rapports de recherche. L’orchestrateur pilote ces opérations |
-| `project sync` | Actualiser les liens des skills et le profil Codex du worker après modification |
+| `project new Atlas` | Créer le dossier Atlas et démarrer le cadrage du projet |
+| `project open Atlas` | Retrouver la session active ou reprendre la dernière conversation |
+| `project start Atlas` | Démarrer une nouvelle conversation dans un projet existant, une fois la session fermée |
+| `project off Atlas` | Fermer la session tmux et interrompre le travail en cours en conservant le dossier |
+| `project list` | Voir l’état de chaque projet (● active ou ○ inactive) |
+
+Le [guide complet des commandes](docs/commandes.md) explique **toutes les commandes de Project Pilot**, leurs options et leur utilisation avec des exemples.
 
 **Pour quitter sans arrêter le travail**, presse Ctrl+B puis D. Sur l’autre appareil, reconnecte-toi en SSH et lance `project open Atlas`. Pour plusieurs projets, utilise plusieurs connexions ou détache le terminal avant de changer de projet.
 
@@ -67,8 +66,8 @@ Chaque worker pousse sa branche depuis son worktree. L’orchestrateur intègre 
 
 - [Cadrage](skills/project-init/SKILL.md) et [itération](skills/orchestrator/SKILL.md) sont indépendants. Le premier prépare `docs/setup.md`, `docs/agents.md`, `docs/roadmap.md` et `docs/northstar.md` après validation. Les modifications documentaires exigent un accord précis. Le nettoyage des rapports temporaires du protocole est préautorisé après leur lecture et la clôture de l’étape. Aucun historique d’itération dans ces références.
 - [Règles](workflow/rules.md), [délégation](workflow/dispatch.md), [intégration](workflow/integration.md) et [worker unique](agents/worker.md) peuvent évoluer séparément. [engines.py](engines.py) adapte les options des deux clients. Les modules sont des instructions, sans service supplémentaire à exploiter.
-- Ajuste `model`, `effort`, `worker_model` et `worker_effort` par moteur dans [config.toml](config.toml). Le moteur par défaut sert aux nouveaux projets. Aucune bascule automatique. Exécute `project sync` puis relance les clients concernés après avoir terminé le travail en cours. Les modèles et capacités réellement utilisables dépendent du client et du compte.
-- Ajoute un dossier `skills/nom/SKILL.md` puis lance `project sync`. Pour un plugin, utilise le gestionnaire natif du moteur. Conserve les instructions partagées ici et les identifiants hors Git. Les plugins spécifiques à un client ne se convertissent pas automatiquement.
+- Ajuste `model`, `effort`, `worker_model` et `worker_effort` par moteur dans [config.toml](config.toml). Le moteur par défaut sert aux nouveaux projets. Aucune bascule automatique. [Synchronise le profil du worker](docs/commandes.md#synchronisation) puis relance les clients concernés après avoir terminé le travail en cours. Les modèles et capacités réellement utilisables dépendent du client et du compte.
+- Ajoute un dossier `skills/nom/SKILL.md` puis [synchronise les liens](docs/commandes.md#synchronisation). Pour un plugin, utilise le gestionnaire natif du moteur. Conserve les instructions partagées ici et les identifiants hors Git. Les plugins spécifiques à un client ne se convertissent pas automatiquement.
 - Pour les lancements en terminal, le guide active le mode YOLO dans `~/.config/project-pilot/config.toml`. Dans Codex Remote, règle les permissions du fil dans l’app. Sur un VPS isolé, réserve le compte `pilot` aux projets de confiance. Les workers partagent ses droits et ont accès à ses secrets. Les accords prévus par les règles restent des consignes données aux agents.
 
 </details>
