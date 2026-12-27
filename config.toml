@@ -14,6 +14,13 @@ buttons = false
 expiry_minutes = 60
 retention_days = 7
 
+[maintenance]
+# Maintenance utilisateur seulement. Le timer Docker est administré séparément.
+ttl_days = 10
+disk_alert_percent = 75
+disk_alert = true
+monthly_caches = true
+
 # Réappliqué à chaque ouverture sur le serveur tmux dédié à Project Pilot.
 [tmux]
 mouse = true

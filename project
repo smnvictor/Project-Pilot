@@ -152,6 +152,14 @@ def main():
     subs.add_parser('sync', help='installer ou actualiser les liens et le worker')
     split = subs.add_parser('split', help='depuis dev, créer les worktrees de la phase')
     split.add_argument('missions', nargs='+')
+    scratch = subs.add_parser('scratch', help='obtenir le dossier temporaire privé d’une mission')
+    scratch.add_argument('mission')
+    cleanup = subs.add_parser('cleanup', allow_abbrev=False, help='vérifier les worktrees d’une phase')
+    cleanup.add_argument('phase')
+    cleanup.add_argument('--apply', action='store_true', help='après clôture humaine, retirer les candidats')
+    maintain = subs.add_parser('maintain', allow_abbrev=False, help='maintenance utilisateur, simulation par défaut')
+    maintain.add_argument('--apply', action='store_true')
+    maintain.add_argument('--monthly', action='store_true', help='maintenance des caches pip et npm')
     reports.arguments(subs)
     args = parser.parse_args()
     cfg = settings()
@@ -167,9 +175,25 @@ def main():
                 print(p.name, '● active' if 'p-' + p.name in live else '○ inactive')
     elif args.action == 'report':
         reports.run(args)
+    elif args.action == 'scratch':
+        from cleanup import scratch
+        scratch(root, args.mission)
+    elif args.action == 'cleanup':
+        from cleanup import phase, lock
+        if args.apply:
+            with lock(root):
+                if not phase(root, Path.cwd(), args.phase, apply=True):
+                    sys.exit('Nettoyage partiel. Examiner les missions conservées.')
+        else:
+            phase(root, Path.cwd(), args.phase)
+    elif args.action == 'maintain':
+        from maintenance import run as maintain
+        maintain(root, cfg, args.apply, args.monthly)
     elif args.action == 'split':
         from worktrees import prepare
-        prepare(root, args.missions)
+        from cleanup import lock
+        with lock(root):
+            prepare(root, args.missions)
     else:
         run(cfg, root, args)
 
@@ -177,5 +201,5 @@ def main():
 if __name__ == '__main__':
     try:
         main()
-    except (OSError, ValueError, sp.CalledProcessError, KeyError) as err:
+    except (OSError, ValueError, sp.SubprocessError, KeyError, RuntimeError) as err:
         sys.exit(str(err))

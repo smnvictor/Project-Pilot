@@ -1,0 +1,11 @@
+[Unit]
+Description=Remove unused Docker build cache older than ten days
+After=docker.service
+ConditionPathExists=/run/docker.sock
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/docker --host unix:///run/docker.sock builder prune --all --filter until=240h --force
+TimeoutStartSec=15min
+NoNewPrivileges=yes
+ProtectHome=yes

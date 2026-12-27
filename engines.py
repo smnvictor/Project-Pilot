@@ -19,6 +19,10 @@ def settings():
     if local.is_file():
         with local.open('rb') as stream:
             personal = tomllib.load(stream)
+        maintenance = personal.get('maintenance', {})
+        if not isinstance(maintenance, dict):
+            raise SystemExit('Section maintenance invalide.')
+        cfg.setdefault('maintenance', {}).update(maintenance)
         codex = personal.get('codex', {})
         alerts = personal.get('notifications', {})
         if isinstance(alerts, dict) and isinstance(cfg.get('notifications'), dict):

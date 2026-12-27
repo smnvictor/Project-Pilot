@@ -32,6 +32,10 @@ Pour un transfert de recherche entre agents, utiliser la racine Git convenue pou
 - Les destinataires et l'orchestrateur exécutent `project report show 3.A` dans cette même racine. Comparer l'empreinte à celle annoncée puis lire tout le contenu. Si la sortie est tronquée, compléter la lecture du fichier. Garder l'empreinte lue dans le fil. Une transmission ne donne aucun droit de publier, dépenser ou fusionner.
 - Seul l'orchestrateur applique la règle permanente de nettoyage après lecture complète et clôture humaine de toute l'étape. Aucun worker ne retire les rapports. Les documents ordinaires, données et prototypes restent intacts.
 
+## Stockage des missions
+
+Réserver le dossier renvoyé par `project scratch X.A` aux intermédiaires techniques jetables et reproductibles. Ne jamais y déposer secrets, données sources, rapports, prototypes à transmettre ou résultats uniques. Après retrait du worktree ou pour une mission sans worktree, ce dossier peut expirer après dix jours sans modification par défaut. Renouveler la réservation depuis la racine principale avec la même commande si nécessaire. Éviter les dossiers de mission éparpillés dans /tmp. Aucune purge générale de /tmp, des caches partagés, des sessions Codex ou des ressources Docker par un agent. Un nettoyage bloqué ne justifie jamais un retrait forcé.
+
 ## Qualité et sécurité
 
 Examiner l'existant et les bibliothèques maintenues avant de construire. Préférer les ressources primaires, gratuites si adaptées. Toute recherche doit éclairer une décision. Réutiliser les composants communs, configurer les variantes. Garder les solutions simples, maintenables et réversibles. Ne pas anticiper des phases futures ou coder pour un seul benchmark.
@@ -44,7 +48,7 @@ Exclure de Git et des contextes de build secrets, exports privés, données sens
 
 Français direct et synthétique. Décisions et écarts en premier. Répondre aux questions ponctuelles sans perdre le fil. Référencer les preuves accessibles au lieu de les recopier. Pas de recherches ou vérifications répétitives sans apport.
 
-Seul l’orchestrateur déclenche une notification Telegram. Pour chaque fin d’étape, clôture, blocage ou demande d’accord, terminer la réponse par une ligne lisible au format correspondant. Remplacer le texte après le tiret. Ne jamais afficher de bloc PP, de métadonnées JSON ni de marqueur entre crochets.
+Parmi les agents, seul l’orchestrateur déclenche une notification Telegram. L’alerte disque éventuelle relève du service de maintenance. Pour chaque fin d’étape, clôture, blocage ou demande d’accord, terminer la réponse par une ligne lisible au format correspondant. Remplacer le texte après le tiret. Ne jamais afficher de bloc PP, de métadonnées JSON ni de marqueur entre crochets.
 
 - `**Bilan prêt** — Le résultat est prêt pour ta revue.` après les retours, intégrations, corrections, contrôles et opérations Git prévues.
 - `**Projet terminé** — La clôture est confirmée.` après validation de la clôture du projet.

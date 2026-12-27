@@ -63,6 +63,9 @@ class Pilot(unittest.TestCase):
             self.call('project','new',bad,fail=True)
 
     def test_worker_regular_file_and_migration(self):
+        for binary in ('tmux', 'codex'):
+            (self.bin/binary).write_text('#!/bin/sh\nexit 1\n')
+            (self.bin/binary).chmod(0o700)
         worker = self.home / '.codex/agents/worker.toml'
         self.assertFalse(worker.is_symlink())
         expected = worker.read_bytes()
@@ -116,6 +119,208 @@ pilot['install_worker'](pilot['codex_worker'](profile))
         self.git('init','--bare',str(self.home / 'origin.git'))
         self.git('remote','add','origin',str(self.home / 'origin.git'))
         self.git('push','origin','dev','main')
+
+    def prepare_cleanup(self):
+        self.init_repo()
+        (self.repo/'.gitignore').write_text('private/\n')
+        self.git('add', '.gitignore')
+        self.git('commit', '-m', 'ignore')
+        self.git('push', 'origin', 'dev')
+        self.call('project', 'split', '3.A', '3.B', '30.A', cwd=self.repo)
+        self.trees = self.base/'.worktrees/demo'
+        self.a = self.trees/'3.A'
+
+    def audit(self):
+        return self.call('project', 'cleanup', '3', cwd=self.repo)
+
+    def test_cleanup_scope_and_no_deletion(self):
+        self.prepare_cleanup()
+        output = self.audit()
+        self.assertIn('3.A CANDIDAT', output)
+        self.assertNotIn('30.A', output)
+        self.assertTrue(self.a.is_dir())
+        self.call('project', 'cleanup', '../3', cwd=self.repo, fail=True)
+
+    def test_cleanup_private_and_untracked(self):
+        self.prepare_cleanup()
+        (self.a/'private').mkdir()
+        (self.a/'private/input').write_text('secret')
+        (self.trees/'3.B/local').touch()
+        output = self.audit()
+        self.assertIn('3.A CONSERVER', output)
+        self.assertIn('3.B CONSERVER', output)
+        self.assertNotIn('input', output)
+        self.assertEqual((self.a/'private/input').read_text(), 'secret')
+
+    def test_cleanup_unmerged_and_unpublished(self):
+        self.prepare_cleanup()
+        self.git('commit','--allow-empty','-m','work',cwd=self.a)
+        self.assertIn('non intégré dans refs/heads/dev', self.audit())
+        self.git('merge', '--ff-only', 'worker/3.A')
+        self.assertIn('non intégré dans refs/remotes/origin/dev', self.audit())
+
+    def test_cleanup_locked_and_busy(self):
+        self.prepare_cleanup()
+        self.git('worktree','lock',self.a)
+        self.assertIn('verrouillé', self.audit())
+        self.git('worktree','unlock',self.a)
+        with (self.a/'.gitignore').open():
+            self.assertIn('processus', self.audit())
+
+    def test_cleanup_link(self):
+        self.prepare_cleanup()
+        (self.trees/'3.C').symlink_to(self.a)
+        self.assertIn('3.C CONSERVER', self.audit())
+
+    def close_phase(self, fail=False):
+        return self.call('project', 'cleanup', '3', '--apply', cwd=self.repo, fail=fail)
+
+    def advance_ttl(self):
+        old = time.time() - 11 * 86400
+        for folder in (self.trees, self.home/'.local/share/project-pilot/maintenance'):
+            if folder.exists():
+                for path in folder.rglob('*'):
+                    os.utime(path, (old, old), follow_symlinks=False)
+
+    def test_apply_scoped_and_repeatable(self):
+        self.prepare_cleanup()
+        temp = Path(self.call('project', 'scratch', '3.A', cwd=self.repo))
+        self.assertEqual(temp.stat().st_mode & 0o777, 0o700)
+        (temp/'sample').write_text('temporary')
+        (self.a/'.venv').mkdir()
+        (self.a/'.venv/generated').touch()
+        (self.repo/'.git/info/exclude').write_text('.venv/\n')
+        self.call('project','cleanup','3','--a',cwd=self.repo,fail=True)
+        self.assertIn('3.A RETIRÉ', self.close_phase())
+        self.assertFalse(temp.exists())
+        self.assertFalse(self.a.exists())
+        self.assertTrue((self.trees/'30.A').is_dir())
+        self.assertEqual(self.git('rev-parse','worker/3.A'), self.git('rev-parse','dev'))
+        self.close_phase()
+
+    def test_apply_blocked_by_local_data(self):
+        self.prepare_cleanup()
+        (self.repo/'.git/info/exclude').write_text('.venv/\n')
+        (self.a/'.venv').mkdir()
+        data = self.a/'.venv/input.parquet'
+        data.write_bytes(b'data')
+        self.git('update-index', '--assume-unchanged', '.gitignore', cwd=self.trees/'3.B')
+        self.close_phase(fail=True)
+        self.advance_ttl()
+        self.call('project','maintain','--apply')
+        self.assertEqual(data.read_bytes(), b'data')
+        self.assertTrue((self.trees/'3.B').is_dir())
+
+    def test_retry_after_remote_recovers(self):
+        self.prepare_cleanup()
+        self.git('remote', 'set-url', 'origin', str(self.home/'offline.git'))
+        self.close_phase(fail=True)
+        self.git('remote','set-url','origin',str(self.home/'origin.git'))
+        self.call('project','maintain','--apply')
+        self.assertTrue(self.a.exists())
+        self.advance_ttl()
+        self.call('project','maintain')
+        self.assertTrue(self.a.exists())
+        self.call('project','maintain','--apply')
+        self.assertFalse(self.a.exists())
+        self.assertTrue((self.trees/'30.A').exists())
+
+    def test_changed_remote_blocks_removal(self):
+        self.prepare_cleanup()
+        self.git('update-ref','refs/heads/dev',self.git('rev-parse','main'),cwd=self.home/'origin.git')
+        self.close_phase(fail=True)
+        self.assertTrue(self.a.exists())
+
+    def test_busy_closure_and_replaced_head(self):
+        self.prepare_cleanup()
+        with (self.a/'.gitignore').open():
+            self.assertIn('processus', self.close_phase(fail=True))
+            self.advance_ttl()
+            self.call('project','maintain','--apply',fail=True)
+        self.git('commit','--allow-empty','-m','new',cwd=self.a)
+        self.git('merge','--ff-only','worker/3.A')
+        self.git('push','origin','dev')
+        self.advance_ttl()
+        self.call('project','maintain','--apply',fail=True)
+        self.assertTrue(self.a.exists())
+
+    def test_orphan_scratch_receipt_and_ttl(self):
+        self.prepare_cleanup()
+        def scratch(name):
+            return Path(self.call('project','scratch',name,cwd=self.repo))
+        orphan, active, recent = map(scratch, ['4.A', '3.A', '4.B'])
+        (self.trees.parent/'deleted').mkdir()
+        self.advance_ttl()
+        (recent/'nested').mkdir()
+        (recent/'nested/data').touch()
+        self.call('project','maintain','--apply')
+        self.assertFalse(orphan.exists())
+        self.assertTrue(active.exists())
+        self.assertTrue(recent.exists())
+        (recent/'.pilot-id').write_text('a'*32)
+        self.advance_ttl()
+        self.call('project','maintain','--apply',fail=True)
+        self.assertTrue(recent.exists())
+
+    def test_active_scratch_protects_worktree(self):
+        self.prepare_cleanup()
+        temp = Path(self.call('project','scratch','3.A',cwd=self.repo))
+        with (temp/'running').open('w'):
+            self.close_phase(fail=True)
+        self.assertTrue(self.a.exists())
+        self.assertTrue(temp.exists())
+
+    def test_scratch_sensitive_and_link(self):
+        self.prepare_cleanup()
+        temp = Path(self.call('project','scratch','3.C',cwd=self.repo))
+        (temp/'.env').touch()
+        (temp.parent/'3.D').symlink_to(self.repo)
+        self.close_phase(fail=True)
+        self.assertTrue((temp/'.env').exists())
+        self.assertTrue(self.repo.is_dir())
+        self.call('project','scratch','../tree',cwd=self.repo,fail=True)
+
+    def test_maintenance_config_and_disk_alert(self):
+        from unittest.mock import patch
+        from types import SimpleNamespace
+        import cleanup
+        import maintenance
+        cfg = settings()
+        cfg['notifications']['enabled'] = True
+        cfg['maintenance']['disk_alert_percent'] = 80
+        opts = maintenance.options(cfg)
+        with patch.object(cleanup,'STATE',self.home/'state'), \
+                patch('alerts.telegram.private',return_value={}), \
+                patch('alerts.telegram.Bot') as bot, \
+                patch('maintenance.shutil.disk_usage') as usage:
+            for percent, apply in [(81,False),(80,True),(89,True),(78,True),(83,True)]:
+                usage.return_value = SimpleNamespace(used=percent,free=100-percent)
+                maintenance.disk(self.home,cfg,opts,apply)
+            bot.return_value.call.assert_called_once()
+            self.assertNotIn(str(self.home), str(bot.return_value.call.call_args))
+            for percent in (70,85):
+                usage.return_value = SimpleNamespace(used=percent,free=100-percent)
+                maintenance.disk(self.home,cfg,opts,True)
+            self.assertEqual(bot.return_value.call.call_count,2)
+        local = self.home/'.config/project-pilot/config.toml'
+        local.parent.mkdir(parents=True,exist_ok=True)
+        local.write_text('[maintenance]\nttl_days = 0\n')
+        self.call('project','maintain',fail=True)
+
+    def test_monthly_no_install_or_docker(self):
+        from unittest.mock import patch
+        import maintenance
+        for name in ['.cache/pip','.npm']:
+            (self.home/name).mkdir(parents=True)
+        with patch('maintenance.Path.home',return_value=self.home), \
+                patch('maintenance.shutil.which',return_value=None), \
+                patch('maintenance.sp.run') as run:
+            maintenance.monthly(False)
+            run.assert_not_called()
+            run.return_value.returncode = 1
+            maintenance.monthly(True)
+            run.assert_called_once()
+            self.assertEqual(run.call_args.args[0][-2:], ['pip','--version'])
 
     def test_git_roundtrip(self):
         self.init_repo()
