@@ -7,6 +7,8 @@
 
 [Back to the README](https://github.com/smnvictor/Project-Pilot#readme) · [Command reference](commandes.md)
 
+[Restore the four optional maintenance timers on a clean VPS](maintenance.md#user-content-en)
+
 ## 1. PC — Connect to the VPS as `ubuntu`
 
 If you don’t have a `vps` alias, add this block to `~/.ssh/config`. Substitute your server address and the path to your Oracle key.
@@ -567,6 +569,8 @@ Remove only the additions from C5 and restart the clients and server as in C6. T
 <h3 align="center"><a href="#user-content-en">English</a> &nbsp;·&nbsp; <a href="#user-content-fr">Français</a></h3>
 
 [Retour au README](https://github.com/smnvictor/Project-Pilot#user-content-fr) · [Toutes les commandes](commandes.md#user-content-fr)
+
+[Restaurer les quatre minuteurs de maintenance sur un nouveau VPS](maintenance.md#user-content-fr)
 
 ## 1. PC — Se connecter au VPS avec le compte `ubuntu`
 
