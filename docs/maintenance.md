@@ -23,7 +23,44 @@ Linux can hide open files of protected processes. Project Pilot warns once per i
 
 Override `[maintenance]` in `~/.config/project-pilot/config.toml`. Defaults are `ttl_days = 10`, `disk_alert_percent = 75`, `disk_alert = true` and `monthly_caches = true`. With Telegram enabled and paired, the daily pass sends a single disk alert at the threshold and rearms below 70% by default. The monthly pass purges the user's pip cache and verifies npm's cache, skipping missing tools or busy caches.
 
-## Optional installation
+## Restore the four timers
+
+A normal reboot keeps the enabled timers. With lingering enabled, the user manager starts at boot. Running tmux sessions end at reboot. Check the installation from the project account without starting any job.
+
+```bash
+cd ~/tools/project-pilot
+python3 -I scripts/restore_timers.py
+```
+
+For a **fresh VPS or a reinstalled system**, use two independent, trusted clones of the same reviewed revision containing this script. Keep the revision from `git rev-parse HEAD` off the VPS. Replace `REVISION` in both blocks with that full commit ID. On a replacement machine, follow the [setup guide](setup.md) for user accounts and tools. Use the revision you saved for recovery even if the development branch has advanced. The examples assume Ubuntu with systemd, Python 3.11+, Git, tmux, APT and a local Docker Engine. Each installation flag enables two persistent timers. Missed runs may execute on activation.
+
+1. As the administrator, enable lingering for the project account. If you also want the two host-wide tasks, review the script and system units in your own clone. Never run the script itself with sudo or from a worker-writable checkout.
+
+```bash
+sudo loginctl enable-linger pilot
+git clone https://github.com/smnvictor/Project-Pilot.git ~/pilot-admin
+cd ~/pilot-admin
+git switch --detach REVISION
+python3 -I scripts/restore_timers.py --install-system
+```
+
+2. Log in as the project account. Replace `REVISION` in both blocks with the same full commit ID. Skip cloning if the verified checkout is already present.
+
+```bash
+mkdir -p ~/tools ~/projects
+git clone https://github.com/smnvictor/Project-Pilot.git ~/tools/project-pilot
+cd ~/tools/project-pilot
+git switch --detach REVISION
+./scripts/install.sh
+python3 -I scripts/restore_timers.py --install-user
+python3 -I scripts/restore_timers.py
+```
+
+Matching units are reused. The script stops on conflicting files. Review any systemd overrides before continuing. It never directly starts a cleanup service. The check compares all eight installed files and checks whether each timer is active and enabled. It cannot certify a future run.
+
+**Recovery scope.** Git contains the code, default settings and service definitions. Keep personal overrides in `~/.config/project-pilot/config.toml` and Telegram credentials in a separate encrypted backup. Alternatively, re-pair Telegram following [section C](setup.md#user-content-telegram). Do not run two receivers for the same bot. Reconnect Codex and GitHub separately. Restore project data and databases from their own backups. Never transfer old cleanup receipts to a new filesystem. No missed worktree closure will be inferred solely from its age.
+
+## Manual installation and deactivation
 
 Nothing is enabled by sync. From the reviewed clone in `~/tools/project-pilot`, run `./project sync` and both previews as the owner. Reload clients when convenient. After approval, copy the user units, then enable them.
 
@@ -66,7 +103,44 @@ Linux peut masquer les fichiers ouverts des processus protégés. Project Pilot 
 
 Dans `~/.config/project-pilot/config.toml`, la section `[maintenance]` permet de modifier les valeurs par défaut `ttl_days = 10`, `disk_alert_percent = 75`, `disk_alert = true` et `monthly_caches = true`. Si Telegram est activé et associé, le passage quotidien émet une seule alerte au seuil et la réarme sous 70 % par défaut. Le passage mensuel purge le cache pip et vérifie le cache npm du compte, sauf outil absent ou cache occupé.
 
-## Installation facultative
+## Restaurer les quatre minuteurs
+
+Un redémarrage ordinaire conserve les minuteurs activés. Avec le maintien du compte, le gestionnaire utilisateur démarre dès le démarrage du VPS. Les sessions tmux en cours s’arrêtent au redémarrage. Pour contrôler l’installation sans lancer de tâche, utilise le compte du projet.
+
+```bash
+cd ~/tools/project-pilot
+python3 -I scripts/restore_timers.py
+```
+
+Pour un **nouveau VPS ou une réinstallation complète**, utilise deux clones indépendants et vérifiés de la même version contenant ce script. Conserve le résultat de `git rev-parse HEAD` hors du VPS et utilise-le à la place de `REVISION` ci-dessous. Suis le [guide d’installation](setup.md#user-content-fr) pour les comptes et les outils. Choisis la version sauvegardée pour la restauration même si la branche de développement a évolué. Les exemples supposent Ubuntu avec systemd, Python 3.11+, Git, tmux, APT et Docker Engine local. Chaque option d’installation active deux minuteurs persistants. Une échéance manquée peut être rattrapée à l’activation.
+
+1. Avec le compte administrateur, active le démarrage du gestionnaire utilisateur même sans connexion. Si tu souhaites aussi les deux tâches communes au serveur, vérifie le script et les unités système dans ton propre clone. Ne lance jamais le script lui-même avec sudo ni depuis un dossier modifiable par les workers.
+
+```bash
+sudo loginctl enable-linger pilot
+git clone https://github.com/smnvictor/Project-Pilot.git ~/pilot-admin
+cd ~/pilot-admin
+git switch --detach REVISION
+python3 -I scripts/restore_timers.py --install-system
+```
+
+2. Connecte-toi au compte du projet. Remplace `REVISION` dans les deux blocs par le même identifiant complet de commit. Saute le clonage si le dépôt vérifié est déjà en place.
+
+```bash
+mkdir -p ~/tools ~/projects
+git clone https://github.com/smnvictor/Project-Pilot.git ~/tools/project-pilot
+cd ~/tools/project-pilot
+git switch --detach REVISION
+./scripts/install.sh
+python3 -I scripts/restore_timers.py --install-user
+python3 -I scripts/restore_timers.py
+```
+
+Le script réutilise les unités identiques et s’arrête en cas de conflit. Examine toute surcharge systemd signalée avant de poursuivre. Il ne lance directement aucun service de nettoyage. Le contrôle compare les huit fichiers installés et vérifie que chaque minuteur est actif et activé au démarrage. Il ne garantit pas la réussite des futures exécutions.
+
+**Périmètre de la récupération.** Git contient le code, les réglages par défaut et les définitions de services. Conserve tes réglages personnels de `~/.config/project-pilot/config.toml` et les identifiants Telegram dans une sauvegarde chiffrée séparée. Tu peux aussi réassocier Telegram en suivant la [section C](setup.md#user-content-fr-telegram). Évite de lancer deux récepteurs pour le même bot. Reconnecte Codex et GitHub séparément. Restaure les projets et les bases depuis leurs sauvegardes respectives. Ne transfère pas les anciens reçus de nettoyage vers un nouveau système de fichiers. L’ancienneté seule ne déclenche aucun retrait de worktree.
+
+## Installation manuelle et désactivation
 
 La synchronisation n’active aucun minuteur. Depuis le clone vérifié dans `~/tools/project-pilot`, exécute `./project sync` et les deux simulations avec le compte du projet. Relance les clients au moment opportun. Après validation, installe les unités utilisateur.
 
