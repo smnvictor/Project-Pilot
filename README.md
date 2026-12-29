@@ -49,10 +49,10 @@ flowchart TD
     I --> J{"Owner approval"}
     J -->|Revise| I
     J -->|GO| K["Open PR from dev to main"]
-    K --> L["Run phase X+1"]
+    K -->|Approved and merged| L["Run phase X+1"]
 ```
 
-Each worker pushes its branch from its own worktree. The orchestrator integrates changes on `dev`. GO authorizes opening a pull request. **Merging, deploying and activating each require separate approval.** The final phase also goes through a pull request. These rules guide agents. Configure GitHub branch protection on `main` to enforce checks on the server.
+Workers test and commit locally, then return the commit SHA without pushing. The orchestrator reviews the diffs, integrates and tests on `dev`, pushes only `dev` and cleans up each finished assignment after verifying `origin/dev`. The two intended remote branches are `main` and `dev`. At each approved phase transition, the orchestrator opens a pull request from `dev` to `main`. **Merging, deploying and activating each require separate approval.** The final phase also goes through a pull request. These rules guide agents. Configure GitHub branch protection on `main` to enforce checks on the server.
 
 ## VPS terminal commands (PC or Termius)
 
@@ -130,10 +130,10 @@ flowchart TD
     I --> J{"Validation du propriétaire"}
     J -->|Correction| I
     J -->|GO| K["PR dev vers main"]
-    K --> L["Exécution étape X+1"]
+    K -->|Fusion autorisée et effectuée| L["Exécution étape X+1"]
 ```
 
-Chaque worker pousse sa branche depuis son worktree. L’orchestrateur intègre sur `dev`. Le GO ouvre la PR. **Fusion, déploiement et activation exigent leurs accords respectifs.** La dernière étape passe également par une PR. Ces règles guident les agents. Configure les protections GitHub sur `main` pour faire respecter les contrôles côté serveur.
+Chaque worker teste, crée ses commits locaux et renvoie le SHA sans pousser. L’orchestrateur examine les diffs, intègre et teste sur `dev`, pousse uniquement `dev` et nettoie chaque mission terminée après vérification sur `origin/dev`. Les deux branches distantes prévues sont `main` et `dev`. À chaque transition validée, l’orchestrateur ouvre une PR de `dev` vers `main`. **Fusion, déploiement et activation exigent leurs accords respectifs.** La dernière étape passe également par une PR. Ces règles guident les agents. Configure les protections GitHub sur `main` pour faire respecter les contrôles côté serveur.
 
 ## Commandes dans le terminal du VPS (PC ou Termius)
 
