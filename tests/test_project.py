@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
@@ -90,15 +91,20 @@ class Pilot(unittest.TestCase):
     def test_worker_updates_and_foreign_link(self):
         worker = self.home / '.codex/agents/worker.toml'
         expected = worker.read_bytes()
-        # Publier une autre version du profil sans changer le dépôt de travail.
+        instructions = tomllib.loads(worker.read_text())['developer_instructions']
+        self.assertIn('Aucun push', instructions)
+        self.assertRegex(instructions, r'\bSHA\b(?!-256)')
+        self.assertNotIn('origin/worker/', instructions)
+        # Simuler un ancien profil géré, sans changer le dépôt de travail.
         self.call('python3', '-c', """
 import runpy
 pilot = runpy.run_path('project')
 profile = pilot['settings']()['codex']
 profile['worker_effort'] = 'medium'
-pilot['install_worker'](pilot['codex_worker'](profile))
+pilot['install_worker'](pilot['codex_worker'](profile).replace('Aucun push', 'Ancienne consigne'))
 """, cwd=ROOT)
         self.assertEqual(tomllib.loads(worker.read_text())['model_reasoning_effort'], 'medium')
+        self.assertNotIn('Aucun push', worker.read_text())
         self.call('project','sync')
         self.assertEqual(worker.read_bytes(), expected)
         target = self.home / 'personal.toml'
@@ -286,7 +292,7 @@ sys.stdin.read()
         self.assertFalse(temp.exists())
         self.assertFalse(self.a.exists())
         self.assertTrue((self.trees/'30.A').is_dir())
-        self.assertEqual(self.git('rev-parse','worker/3.A'), self.git('rev-parse','dev'))
+        self.assertFalse(self.git('branch','--list','worker/3.A'))
         self.close_phase()
 
     def test_apply_blocked_by_local_data(self):
@@ -314,6 +320,7 @@ sys.stdin.read()
         self.assertTrue(self.a.exists())
         self.call('project','maintain','--apply')
         self.assertFalse(self.a.exists())
+        self.assertFalse(self.git('branch','--list','worker/3.A'))
         self.assertTrue((self.trees/'30.A').exists())
 
     def test_changed_remote_blocks_removal(self):
@@ -417,22 +424,46 @@ sys.stdin.read()
 
     def test_git_roundtrip(self):
         self.init_repo()
-        self.call('project','split','2.A','2.B',cwd=self.repo)
-        for label in ('2.A','2.B'):
-            tree = self.base / '.worktrees/demo' / label
+        labels = ('2.A','2.B')
+        trees = self.base / '.worktrees/demo'
+        self.call('project','split',*labels,cwd=self.repo)
+
+        def worker(label):
+            tree = trees / label
             self.assertEqual(self.git('branch','--show-current',cwd=tree),'worker/'+label)
             (tree / label).write_text('ok')
+            self.assertEqual((tree / label).read_text(), 'ok')
             self.git('add',label,cwd=tree)
             self.git('commit','-m',label,cwd=tree)
-            self.git('push','origin','HEAD',cwd=tree)
             self.assertFalse((self.repo / label).exists())
+            return self.git('rev-parse','HEAD',cwd=tree)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            commits = list(pool.map(worker, labels))
         self.assertEqual(self.git('rev-parse','main'),self.git('rev-parse','dev'))
-        for label in ('2.A','2.B'):
-            self.git('merge','--no-edit','origin/worker/'+label)
+        blocked = self.call('project','cleanup','2.A','--apply',cwd=self.repo,fail=True)
+        self.assertIn('non intégré dans refs/heads/dev', blocked)
+        for label, sha in zip(labels, commits):
+            self.assertEqual(self.git('rev-parse','worker/'+label),sha)
+            self.assertEqual(self.git('diff','--name-only','main',sha),label)
+            self.git('merge','--no-edit',sha)
         self.git('push','origin','dev')
         self.assertNotEqual(self.git('rev-parse','origin/main'),self.git('rev-parse','origin/dev'))
         self.assertEqual(self.git('rev-parse','main'),self.git('rev-parse','origin/main'))
         self.assertEqual(self.git('rev-parse','dev'),self.git('ls-remote','origin','refs/heads/dev').split()[0])
+        for label, sha in zip(labels, commits):
+            self.git('merge-base','--is-ancestor',sha,'origin/dev')
+            if label == '2.B':
+                with (trees / label / label).open():
+                    blocked = self.call('project','cleanup',label,'--apply',cwd=self.repo,fail=True)
+                    self.assertIn('processus', blocked)
+            self.assertIn(label+' CANDIDAT',self.call('project','cleanup',label,cwd=self.repo))
+            self.assertEqual(self.git('rev-parse','worker/'+label),sha)
+            self.call('project','cleanup',label,'--apply',cwd=self.repo)
+            self.assertFalse((trees / label).exists())
+            self.assertFalse(self.git('branch','--list','worker/'+label))
+        refs = {row.split()[1] for row in self.git('ls-remote','--heads','origin').splitlines()}
+        self.assertEqual(refs, {'refs/heads/main','refs/heads/dev'})
 
     def test_conflict_stays_on_dev(self):
         self.init_repo()
