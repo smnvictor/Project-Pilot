@@ -308,14 +308,17 @@ def clean_temp(tree, apply, cutoff, quiet=False):
 
 def phase(root, repo, number, apply=False, cutoff=None):
     """Un rattrapage ne peut retirer qu'un worktree déjà désigné à la clôture."""
-    if not re.fullmatch(r'[1-9][0-9]*', number):
-        raise ValueError('Phase entière positive attendue.')
+    if re.fullmatch(MISSION, number):
+        pattern = number
+    elif re.fullmatch(r'[1-9][0-9]*', number):
+        pattern = number + '.[A-Z]'
+    else:
+        raise ValueError('Phase ou mission attendue (3 ou 3.A).')
     folder = verify_repo(root, repo)
     if apply:
         if os.getuid() == 0:
             raise ValueError('Utiliser le compte du projet sans privilèges.')
         private(STATE)
-    pattern = number + '.[A-Z]'
     names = {p.name for p in folder.glob(pattern)}
     if (folder/'.scratch').is_dir() and not (folder/'.scratch').is_symlink():
         names.update(p.name for p in (folder/'.scratch').glob(pattern))
@@ -360,6 +363,14 @@ def phase(root, repo, number, apply=False, cutoff=None):
                     raise Keep('état modifié avant retrait')
                 git(repo, 'worktree', 'remove', str(tree))
                 receipt.unlink()
+                # Ne retirer que la référence locale au SHA contrôlé, même en cas de course.
+                ref = 'refs/heads/worker/' + mission
+                try:
+                    if 'branch ' + ref in git(repo, 'worktree', 'list', '--porcelain').splitlines():
+                        raise Keep('worktree retiré, branche utilisée ailleurs')
+                    git(repo, 'update-ref', '--no-deref', '-d', ref, stamp[-1])
+                except sp.SubprocessError:
+                    raise Keep('worktree retiré, branche locale à vérifier') from None
                 print(mission, 'RETIRÉ')
             clean_temp(tree, apply, cutoff)
         except Keep as reason_text:
