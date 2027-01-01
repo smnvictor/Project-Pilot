@@ -41,14 +41,15 @@ def invalidate(db, thread):
 
 
 def add(db, options, event):
-    thread, turn, project, kind, body, operation = event
+    thread, turn, project, kind, body, operation, key = event
     if options.get(kind.lower()) is not True:
         return
     now = int(time.time())
     db.execute("""INSERT OR IGNORE INTO events
                   (id,thread,turn,project,kind,body,operation,created,expires)
                   VALUES(?,?,?,?,?,?,?,?,?)""",
-               (secrets.token_urlsafe(18), *event, now, now + 60 * options['expiry_minutes']))
+               (key or secrets.token_urlsafe(18), thread, turn, project, kind, body, operation,
+                now, now + 60 * options['expiry_minutes']))
 
 
 def maintain(db, options):

@@ -10,7 +10,7 @@ import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from alerts import events, store
-from engines import settings, notifications
+from engines import ROOT, settings, notifications
 
 
 def submit(db, payload, options, root):
@@ -45,13 +45,14 @@ def handle(payload, cfg, mode='notify', claude=None):
     if not options or payload.get('agent_id') or payload.get('agent-id'):
         return
     root = Path(cfg['projects']).expanduser().resolve()
-    if Path(payload['cwd']).parent != root:
+    path = Path(payload['cwd'])
+    if path.parent != root and not (mode == 'notify' and path == ROOT):
         return
     with closing(store.connect()) as db:
         if mode == 'submit':
             submit(db, payload, options, root)
             return
-        if mode == 'notify' and payload.get('type') == 'agent-turn-complete':
+        if path.parent == root and mode == 'notify' and payload.get('type') == 'agent-turn-complete':
             db.execute("""UPDATE events SET state='received',dirty=1
                           WHERE thread=? AND received=? AND state='accepted'""",
                        (payload['thread-id'], payload['turn-id']))
