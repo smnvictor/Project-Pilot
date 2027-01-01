@@ -10,6 +10,7 @@ import subprocess as sp
 import sys
 import tempfile
 
+import codex_config
 import reports
 
 from engines import ROOT, codex_worker, command, settings
@@ -35,10 +36,12 @@ def links():
     for folder in sorted((ROOT / 'skills').iterdir()):
         if (folder / 'SKILL.md').is_file():
             for base in (HOME / '.agents', CLAUDE):
+                if base == CLAUDE and folder.name == 'autonomous-roadmap':
+                    continue
                 yield base / 'skills' / folder.name, folder
 
 
-def install_worker(content):
+def validate_worker(content):
     # Codex peut lister un rôle lié puis refuser de le lire au lancement.
     # Remplacer uniquement notre ancien lien, sans toucher à sa cible.
     receipt = DATA / 'worker.sha256'
@@ -53,8 +56,12 @@ def install_worker(content):
             receipt.is_file() and receipt.read_text().strip() == hashlib.sha256(current).hexdigest()
         ):
             sys.exit(f'Conflit, profil personnalisé conservé : {WORKER}')
+
+
+def install_worker(content):
+    validate_worker(content)
     write(WORKER, content)
-    write(receipt, hashlib.sha256(content.encode()).hexdigest() + '\n')
+    write(DATA / 'worker.sha256', hashlib.sha256(content.encode()).hexdigest() + '\n')
 
 
 def sync(cfg):
@@ -62,12 +69,15 @@ def sync(cfg):
     for dst, src in files:
         if os.path.lexists(dst) and not (dst.is_symlink() and dst.resolve() == src.resolve()):
             sys.exit(f'Conflit, aucun remplacement automatique de {dst}')
-    install_worker(codex_worker(cfg['codex']))
+    content = codex_worker(cfg['codex'])
+    validate_worker(content)
+    codex_config.sync(CODEX)
+    install_worker(content)
     for dst, src in files:
         dst.parent.mkdir(parents=True, exist_ok=True)
         if not dst.is_symlink():
             dst.symlink_to(src)
-    print('Liens et profil worker synchronisés. Relancer les clients pour les recharger.')
+    print('Liens, worker et limites Codex synchronisés. Les sessions actives gardent leurs réglages.')
 
 
 def require(binary):
@@ -117,6 +127,8 @@ def run(cfg, root, args):
     if engine == 'codex':
         if WORKER.is_symlink() or not WORKER.is_file() or WORKER.read_text() != codex_worker(cfg['codex']):
             sys.exit('Exécuter project sync pour actualiser le worker.')
+        codex_config.check_overrides(CODEX / 'config.toml')
+        codex_config.check_project(folder)
     if args.action == 'new':
         if folder.exists() or profile.exists():
             sys.exit('Projet déjà connu. Utiliser open ou start.')
@@ -149,7 +161,7 @@ def main():
     off = subs.add_parser('off', help='fermer la session tmux du projet')
     off.add_argument('name')
     subs.add_parser('list', help='lister les dossiers et les sessions')
-    subs.add_parser('sync', help='installer ou actualiser les liens et le worker')
+    subs.add_parser('sync', help='actualiser les liens, le worker et les limites Codex')
     split = subs.add_parser('split', help='depuis dev, créer les worktrees de la phase')
     split.add_argument('missions', nargs='+')
     scratch = subs.add_parser('scratch', help='obtenir le dossier temporaire privé d’une mission')
