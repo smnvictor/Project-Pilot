@@ -6,6 +6,8 @@ from pathlib import Path
 import shlex
 import tomllib
 
+from codex_config import LIMIT
+
 ROOT = Path(__file__).resolve().parent
 NOTIFY = ROOT / 'scripts/notify.py'
 
@@ -58,6 +60,10 @@ def command(cfg, engine, name, trees, mode):
         if mode == 'open':
             args += ['resume', '--last']
         args += ['--model', model, '-c', 'model_reasoning_effort=' + json.dumps(effort)]
+        # Le daemon relit la couche utilisateur installée par sync. Les flags
+        # agents seuls ne sont pas transmis par tous les clients distants.
+        args += ['-c', f'agents.max_concurrent_threads_per_session={LIMIT}',
+                 '-c', 'agents.max_depth=1']
         shared = notifications(cfg).get('buttons') is True and daemon_available()
         if shared:
             args += ['--remote', 'unix://', '--cd', str(trees.parent.parent / name)]

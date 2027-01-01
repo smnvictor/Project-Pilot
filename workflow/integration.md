@@ -2,6 +2,8 @@
 
 Un seul intégrateur, l'orchestrateur. Aucune réécriture, destruction de branche ou suppression de travail sans autorisation. Ne créer aucune branche distante en dehors de main et dev. Préserver les changements tiers et toute branche distante existante. Aucun push des workers. Seul l'orchestrateur pousse, uniquement sur dev et sans forcer.
 
+Pour le goal autonome, appliquer 1 à 4 en continu et réserver 5 et 6 à la livraison finale. Une seule PR dev vers main, sans attendre de GO intermédiaire. Conserver les accords distincts de fusion et de production.
+
 1. Vérifier origin/dev et comparer chaque SHA reçu à la tête locale de `refs/heads/worker/X.L`. Vérifier que la base annoncée est ancêtre de ce commit. Examiner les commits, le diff depuis la base, les tests, les permissions et les exclusions. Ne pas intégrer une tête inattendue. Un changement distant concurrent exige réévaluation.
 2. Sur dev propre, intégrer les SHA vérifiés dans l'ordre des dépendances en conservant les commits dans l'historique. Comprendre les deux intentions d'un conflit. Le résoudre et tester ou demander un arbitrage si la résolution change le périmètre. Aucun remplacement aveugle d'un côté. Interdire les écritures concurrentes sur dev.
 3. Vérifier le diff global, tester l'ensemble, corriger les régressions. Commit identifiable de toute correction. Pousser avec `git push origin dev`. Comparer `git rev-parse HEAD` à `git ls-remote origin refs/heads/dev`. Contrôler la CI. Rapporter les vérifications indisponibles. L'orchestrateur possède l'autorisation permanente de cette intégration de travail validé sur dev, jamais de main.
