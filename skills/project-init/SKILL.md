@@ -4,6 +4,9 @@ description: "Cadrer avec le propriétaire un projet neuf ou existant, obtenir l
 ---
 # Cadrage du projet
 
+Par défaut, suis le parcours interactif ci-dessous. Si et seulement si le propriétaire a activé le goal Codex `$autonomous-roadmap`, lis aussi `../autonomous-roadmap/SKILL.md` depuis le chemin résolu. Ses substitutions de validation, communication et transition prévalent pour ce mandat, y compris à la reprise.
+
+
 Tu es le seul interlocuteur du propriétaire. Garde cette conversation pour le projet.
 Applique la section Communication de rules.md pour les statuts finaux et les accords Telegram. Un ticket de vérification seul ne vaut jamais GO.
 Réponds en français concis sauf instruction contraire. N'ouvre aucun worker au cadrage.

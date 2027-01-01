@@ -11,6 +11,7 @@ import sys
 import tempfile
 
 import reports
+import checkpoint
 
 from engines import ROOT, codex_worker, command, settings
 
@@ -161,6 +162,7 @@ def main():
     maintain.add_argument('--apply', action='store_true')
     maintain.add_argument('--monthly', action='store_true', help='maintenance des caches pip et npm')
     reports.arguments(subs)
+    checkpoint.arguments(subs)
     args = parser.parse_args()
     cfg = settings()
     root = Path(cfg['projects']).expanduser().resolve()
@@ -173,6 +175,8 @@ def main():
         for p in sorted(root.glob('*')):
             if p.is_dir() and re.fullmatch(NAME, p.name):
                 print(p.name, '● active' if 'p-' + p.name in live else '○ inactive')
+    elif args.action == 'checkpoint':
+        checkpoint.run(args)
     elif args.action == 'report':
         reports.run(args)
     elif args.action == 'scratch':
