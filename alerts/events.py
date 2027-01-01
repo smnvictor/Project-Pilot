@@ -5,6 +5,8 @@ from pathlib import Path
 import re
 from uuid import UUID
 
+from engines import ROOT
+
 LABELS = {'REVIEW': 'Need Review 🟢', 'DONE': 'Done ✅',
           'BLOCKED': 'Blocked 🔴', 'CONSENT': 'Need Approval 🟠'}
 HEADINGS = {'Accord demandé': 'CONSENT', 'Bilan prêt': 'REVIEW',
@@ -13,6 +15,8 @@ CLOSING = re.compile(r'\*\*(' + '|'.join(HEADINGS) + r')\*\* — (.+)')
 MARKER = re.compile(r'\[(REVIEW|DONE|CONSENT|BLOCKED)\]')
 SKILL = r'\$(?:project-init|orchestrator)'
 START = re.compile(rf'^\s*(?:{SKILL}|\[{SKILL}\]\([^\n)]+/SKILL\.md\))(?:\s|$)')
+ROADMAP = r'\$autonomous-roadmap'
+GOAL = re.compile(rf'^\s*(?:/goal\s+)?(?:{ROADMAP}|\[{ROADMAP}\]\([^\n)]+/SKILL\.md\))(?:\s|$)')
 NAME = r'[A-Za-z0-9][A-Za-z0-9_-]{0,62}'
 
 
@@ -99,7 +103,8 @@ def identify(payload, root, claude=None):
     if any(payload.get(k) for k in ('agent_id', 'agent-id', 'agent_type', 'parent_thread_id')):
         return
     path = Path(payload['cwd'])
-    if path.parent != root or path.resolve() != path or not re.fullmatch(NAME, path.name):
+    pilot = not claude and path == ROOT and path.parent != root
+    if (path.parent != root and not pilot) or path.resolve() != path or not re.fullmatch(NAME, path.name):
         return
     if claude:
         if payload.get('hook_event_name') != 'Stop' or claude != path.name:
@@ -116,11 +121,22 @@ def identify(payload, root, claude=None):
             return
         msg = payload.get('last-assistant-message')
     data = parse(msg)
-    if data:
-        if not claude and not any(isinstance(text, str) and START.match(text)
-                                  for text in payload.get('input-messages', [])):
-            from alerts import codex
-            if not codex.started_with_skill(thread, path.name, root):
+    if not data:
+        return
+    kind, meta = data
+    key = None
+    if not claude:
+        from alerts import codex
+        if pilot and kind != 'DONE':
+            return
+        messages = [msg for msg in payload.get('input-messages', []) if isinstance(msg, str)]
+        classic = any(START.match(msg) for msg in messages)
+        origin = codex.origin(thread, path.name, root, kind, classic, pilot)
+        if isinstance(origin, codex.Goal):
+            if kind != 'DONE' or origin.status not in ('complete', 'command'):
                 return
-        kind, meta = data
-        return thread, turn, path.name, kind, snapshot(path.name, kind, meta), meta.get('operation')
+            key = origin.key
+        elif (pilot or any(GOAL.match(msg) for msg in messages)
+              or not classic and origin != 'orchestrator'):
+            return
+    return thread, turn, path.name, kind, snapshot(path.name, kind, meta), meta.get('operation'), key

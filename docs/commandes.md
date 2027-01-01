@@ -36,6 +36,20 @@ The launcher saves your choice for the project. Without the option, it uses the 
 
 `project sync` installs or updates the launcher and skill links and the Codex worker profile. Run it after adding a skill or changing the profile. Finish current tasks before restarting affected clients. If a custom file blocks synchronization, the launcher reports the conflict and preserves the file.
 
+Codex 0.180.0 uses the shared user configuration in `$CODEX_HOME/config.toml` (default `~/.codex`). Sync backs up any changed file as a private `config.toml.pilot-*`. It sets `agents.max_concurrent_threads_per_session = 20`, migrates the old `max_threads` alias and sets `max_depth = 1`. An existing V2 override counts the root and is set to 21. V2 ignores depth, so the worker and dispatch instructions prohibit recursion. The user file affects fresh Codex sessions on this account, including Remote. Check optional profiles and project overrides. Existing sessions keep their own settings. To roll back, restore the saved configuration with the matching launcher version and sync its worker before starting a new session.
+
+## Autonomous roadmap
+
+In Codex, send this single command for a scoped project. Adapt the mandate before sending it.
+
+```text
+/goal $autonomous-roadmap Read and apply this skill. Complete docs/roadmap.md. I authorize code, tests, updating docs/roadmap.md, creating or updating docs/methodo.md, commits, pushing dev and one final PR to main. No costs, merge or deployment.
+```
+
+For a new project, specify the scope, acceptance criteria, allowed Git setup and exactly which documents may be created. See [project-init](../skills/project-init/SKILL.md). The [autonomous skill](../skills/autonomous-roadmap/SKILL.md) keeps the original criteria, delegates technical sign-off and asks only for indispensable decisions in the thread. Depending on the catalog, Codex may pass the command as text with the skill attached. In that case the skill runs the loop in the current thread. After interruption, return to that thread with the original mandate. Never assume automatic restart. For classic work afterwards, clear the completed goal or start a fresh conversation.
+
+`project checkpoint` lists local runs. `project checkpoint --run mvp1` returns the revision, tasks, dependencies, ready queue and worker slots. See the [transition examples](#checkpoint) below. Only the orchestrator writes the journal. Keep the same run ID on resume. It contains no permissions and must be reconciled with Git, active workers and external receipts. Never put secrets in notes.
+
 ## Prepare assignments
 
 `project split 3.A 3.B` creates two local Git branches, `worker/3.A` and `worker/3.B`, each with a separate worktree. The orchestrator runs this command from the project root on a clean `dev` branch. Both assignments start at the same commit.
@@ -107,6 +121,33 @@ Le choix est enregistré pour le projet. Sans option, le lanceur utilise le mote
 ## Synchronisation
 
 `project sync` installe ou actualise les liens du lanceur et des skills, ainsi que le profil du worker Codex. Utilise cette commande après avoir ajouté un skill ou modifié le profil. Termine les tâches en cours avant de relancer les clients concernés. Si un fichier personnalisé bloque la synchronisation, le lanceur signale le conflit et conserve ce fichier.
+
+Avec Codex 0.180.0, la configuration commune est `$CODEX_HOME/config.toml` (par défaut `~/.codex/config.toml`). Avant modification, sync sauvegarde le fichier existant en privé sous `config.toml.pilot-*`. Il règle `agents.max_concurrent_threads_per_session = 20`, migre l’alias `max_threads` et fixe `max_depth = 1`. Une éventuelle surcharge V2 existante passe à 21, racine comprise. V2 ignore la profondeur, l’interdiction de récursion repose alors sur les consignes de délégation et du worker. Ce fichier affecte les sessions Codex neuves du compte, Remote compris. Vérifie les profils optionnels et les surcharges projet signalées. Les sessions ouvertes conservent leurs réglages. Pour revenir en arrière, restaure la sauvegarde avec la version correspondante du lanceur, puis synchronise son worker avant une nouvelle session.
+
+## Roadmap autonome
+
+Dans Codex, envoie cette commande unique pour un projet déjà cadré. Adapte le mandat avant envoi.
+
+```text
+/goal $autonomous-roadmap Lis et applique ce skill. Termine docs/roadmap.md. GO pour le code, les tests, la mise à jour de docs/roadmap.md, la création ou mise à jour de docs/methodo.md, les commits, le push sur dev et une PR finale vers main. Aucun coût, aucune fusion ni mise en production.
+```
+
+Pour un projet neuf, précise le cadrage, les critères, l’initialisation Git autorisée et les documents à créer selon [project-init](../skills/project-init/SKILL.md). Le [skill autonome](../skills/autonomous-roadmap/SKILL.md) conserve les critères initiaux, prend en charge les clôtures techniques et réserve les questions du fil aux décisions indispensables. Selon le catalogue, Codex peut transmettre la commande en texte avec le skill. Celui-ci conduit alors la boucle dans le fil courant. Après interruption, reprends ce même fil avec le mandat initial. La relance automatique n’est pas garantie. Pour revenir au mode classique, efface le goal achevé ou démarre une nouvelle conversation.
+
+### Checkpoint
+
+`project checkpoint` liste les mandats locaux. Seul l’orchestrateur écrit dans `.git/project-pilot/<mandat>.json` du dépôt principal. Conserve le même identifiant à la reprise. La file ne confère aucun droit. Recoupe-la avec Git, les workers vivants et les reçus externes. Aucun secret dans les notes.
+
+```sh
+project checkpoint --run mvp1
+project checkpoint --run mvp1 queued 1.A --note "Test du lecteur" --revision 0
+project checkpoint --run mvp1 running 1.A --note "Base et worktree contrôlés" --revision 1
+project checkpoint --run mvp1 returned 1.A --note "SHA reçu, worker arrêté" --revision 2
+project checkpoint --run mvp1 verified 1.A --note "Diff intégré, test réussi sur dev" --revision 3
+project checkpoint --run mvp1 queued 2.A --after 1.A --note "Export" --revision 4
+```
+
+Utilise les révisions réelles et joins les preuves exactes. `failed` et `blocked` permettent de constater une erreur ou un blocage avant remise en `queued` motivée. Une régression rouvre une preuve par `failed`. `ready` indique les dépendances satisfaites et `free` les places restantes des missions X.L enregistrées, à vérifier avec le client. Seul le moteur démarre les agents.
 
 ## Préparer les missions
 

@@ -54,6 +54,15 @@ class Pilot(unittest.TestCase):
         self.assertEqual(args[1:3],['resume','--last'])
         self.assertNotIn('--dangerously-bypass-approvals-and-sandbox',args)
 
+    def test_codex_limits_for_interactive_launch_and_resume(self):
+        for mode in ('new', 'start', 'open'):
+            args = command(settings(), 'codex', 'demo', self.home, mode)
+            self.assertEqual(args.count('agents.max_concurrent_threads_per_session=20'), 1)
+            self.assertEqual(args.count('agents.max_depth=1'), 1)
+            self.assertNotIn('$autonomous-roadmap', args)
+            self.assertFalse(any('agents.max_threads=' in arg for arg in args))
+            self.assertNotIn('agents.max_depth=1', command(settings(), 'claude', 'demo', self.home, mode))
+
     def test_protect_user_files(self):
         worker = self.home / '.codex/agents/worker.toml'
         worker.unlink()

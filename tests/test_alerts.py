@@ -159,6 +159,59 @@ class Alerts(unittest.TestCase):
         self.assertEqual(self.create(data)['kind'], 'REVIEW')
         self.assertIsNone(self.create(dict(data, agent_id='worker', **{'thread-id': uid()})))
 
+    def test_autonomous_resume_and_single_final(self):
+        data = self.payload('DONE', **{'input-messages': ['continue'],
+                                      'last-assistant-message': '**Projet terminé** — Terminé.'})
+        thread = data['thread-id']
+        goal = dict(threadId=thread, objective='$autonomous-roadmap privé', createdAt=100)
+        for status in ('active', 'paused', 'blocked', 'budgetLimited', 'usageLimited', 'complete'):
+            self.check.return_value = codex.goal_origin(dict(goal, status=status), thread, False)
+            for kind in ('REVIEW', 'BLOCKED', 'CONSENT'):
+                self.assertIsNone(self.create(self.payload(kind, **{'thread-id': thread})))
+            if status != 'complete':
+                self.assertIsNone(self.create(data))
+        row = self.create(data)
+        self.assertNotIn('privé', str(dict(row)))
+        self.check.return_value = 'outgoing'
+        self.publish(row)
+        self.db.close()
+        self.db = store.connect()
+        self.addCleanup(self.db.close)
+        store.recover(self.db)
+        self.check.return_value = codex.goal_origin(dict(goal, status='complete'), thread, False)
+        self.create(dict(data, **{'turn-id': uid()}))
+        self.assertEqual(self.db.execute('SELECT count(*) FROM events').fetchone()[0], 1)
+        self.bot.call.assert_called_once()
+        self.assertEqual(self.bot.call.call_args.kwargs['text'], 'Atlas · Done ✅')
+        self.assertNotIn('reply_markup', self.bot.call.call_args.kwargs)
+        self.check.return_value = codex.goal_origin(
+            dict(goal, status='complete', createdAt=101), thread, False)
+        self.create(dict(data, **{'turn-id': uid()}))
+        self.assertEqual(self.db.execute('SELECT count(*) FROM events').fetchone()[0], 2)
+
+    def test_pilot_installation_accepts_only_verified_goal_completion(self):
+        installation = Path.home() / 'tools' / 'project-pilot'
+        with patch.object(events, 'ROOT', installation), patch.object(notify, 'ROOT', installation):
+            data = self.payload('DONE', cwd=str(installation))
+            self.check.return_value = 'orchestrator'
+            self.assertIsNone(self.create(data))
+            self.check.return_value = codex.Goal('complete', 'pilot:abc')
+            for kind in ('CONSENT', 'REVIEW', 'BLOCKED'):
+                self.assertIsNone(self.create(self.payload(kind, cwd=str(installation))))
+            self.assertIsNone(self.create(dict(data, cwd=str(installation.parent / 'other'))))
+            self.assertIsNone(self.create(dict(data, agent_id='worker')))
+            self.assertEqual(self.create(data)['id'], 'pilot:abc')
+
+    def test_goal_requires_authenticated_objective(self):
+        self.check.return_value = 'orchestrator'
+        for text in ('$autonomous-roadmap projet', '/goal $autonomous-roadmap suite',
+                     '[$autonomous-roadmap](/tmp/skills/autonomous-roadmap/SKILL.md)'):
+            self.assertTrue(events.GOAL.match(text))
+            data = self.payload('DONE', **{'input-messages': [text]})
+            self.assertIsNone(self.create(data))
+        for text in ('/goal autre', '$autonomous-roadmap-other', 'mention $autonomous-roadmap'):
+            self.assertFalse(events.GOAL.match(text))
+
     def test_title_punctuation(self):
         for title in ['Phase 6 — Nouvelles niches', 'Phase 6 : SEO', 'Android – MVP']:
             payload = self.payload('REVIEW', **{'last-assistant-message':
@@ -210,6 +263,8 @@ class Alerts(unittest.TestCase):
         for mode in ('new','open','start'):
             args = command(self.cfg, 'codex', 'Atlas', self.root/'.worktrees/Atlas', mode)
             self.assertIn('unix://', args)
+            self.assertIn('agents.max_concurrent_threads_per_session=20', args)
+            self.assertIn('agents.max_depth=1', args)
             self.assertEqual(args[args.index('--cd')+1], str(self.root / 'Atlas'))
             self.assertNotIn('--add-dir', args)
             self.assertIn('workspace-write', args)
@@ -388,6 +443,55 @@ class Routing(unittest.TestCase):
             self.assertEqual(read(), 'foreign')
         with patch.dict(item, type='agentMessage'):
             self.assertEqual(read(), 'foreign')
+
+    def test_literal_goal_when_tui_does_not_create_native_goal(self):
+        self.replies['thread/goal/get'] = dict(goal=None)
+        self.row.update(kind='DONE', operation=None)
+        text = '/goal $autonomous-roadmap Termine la roadmap'
+        item = dict(type='userMessage', content=[dict(type='text', text=text)])
+        self.last['items'].append(item)
+        self.replies['thread/turns/list']['data'].append(
+            dict(id=uid(), items=[dict(type='userMessage', content=[dict(type='text', text='$orchestrator')])]))
+        origin = asyncio.run(codex.inspect(self, self.row, Path('/projects'), check_skill=True))
+        self.assertEqual(origin.status, 'command')
+        self.row.update(id=origin.key)
+        self.assertEqual(self.inspect(), 'outgoing')
+        with patch.dict(self.last, id=uid()):
+            self.assertEqual(self.inspect(), 'stale')
+        with patch.dict(item, type='agentMessage'):
+            self.assertEqual(self.inspect(), 'stale')
+        with patch.dict(self.row, kind='CONSENT'):
+            self.assertEqual(self.inspect(), 'stale')
+        with patch.dict(self.thread, parentThreadId=uid()):
+            self.assertEqual(self.inspect(), 'foreign')
+
+    def test_goal_daemon_verification_before_delivery(self):
+        goal = dict(threadId=self.row['thread'], objective='$autonomous-roadmap privé',
+                    status='complete', createdAt=100)
+        self.replies['thread/goal/get'] = dict(goal=goal)
+        self.row.update(kind='DONE', operation=None)
+        root = Path('/projects')
+
+        def origin():
+            return asyncio.run(codex.inspect(self, self.row, root, check_skill=True))
+        result = origin()
+        self.assertIsInstance(result, codex.Goal)
+        self.row.update(id=result.key)
+        self.assertEqual(self.inspect(), 'outgoing')
+        for change in (dict(status='active'), dict(createdAt=101),
+                       dict(threadId=uid()), dict(objective='autre')):
+            with patch.dict(goal, change):
+                self.assertEqual(self.inspect(), 'stale')
+        with patch.dict(self.thread, parentThreadId=uid()):
+            self.assertEqual(self.inspect(), 'foreign')
+        self.row.update(id='pilot:', project=ROOT.name)
+        self.assertEqual(origin(), 'foreign')
+        self.thread['cwd'] = str(ROOT)
+        goal.update(objective='Objectif propre au dépôt installé')
+        self.row.update(id=origin().key)
+        self.assertEqual(self.inspect(), 'outgoing')
+        self.row.update(kind='CONSENT')
+        self.assertEqual(self.inspect(), 'foreign')
 
     def test_readable_consent_requires_exact_question(self):
         scope = 'Autorises-tu le test local du modèle 2 ?'
