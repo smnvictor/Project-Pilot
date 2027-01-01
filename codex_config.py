@@ -72,10 +72,12 @@ def configured(source):
     return source
 
 
-def check_overrides(path):
+def check_overrides(path, *, synced=False):
     if path.is_symlink() or path.parent.is_symlink():
         raise ValueError(f'Lien de configuration Codex à vérifier : {path}')
     if not path.exists():
+        if synced:
+            raise ValueError('Exécuter project sync pour installer les limites Codex.')
         return
     if not path.is_file():
         raise ValueError(f'Fichier de configuration Codex attendu : {path}')
@@ -83,6 +85,8 @@ def check_overrides(path):
         cfg = tomllib.load(stream)
     agents = cfg.get('agents', {})
     v2 = _v2(cfg)
+    if synced and isinstance(agents, dict) and (KEY not in agents or DEPTH not in agents):
+        raise ValueError('Exécuter project sync pour restaurer les limites Codex.')
     if (not isinstance(agents, dict) or ALIAS in agents or agents.get(KEY, LIMIT) != LIMIT
             or agents.get(DEPTH, 1) != 1
             or (isinstance(v2, dict) and v2.get(KEY, LIMIT + 1) != LIMIT + 1)):

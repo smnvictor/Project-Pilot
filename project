@@ -128,7 +128,7 @@ def run(cfg, root, args):
     if engine == 'codex':
         if WORKER.is_symlink() or not WORKER.is_file() or WORKER.read_text() != codex_worker(cfg['codex']):
             sys.exit('Exécuter project sync pour actualiser le worker.')
-        codex_config.check_overrides(CODEX / 'config.toml')
+        codex_config.check_overrides(CODEX / 'config.toml', synced=True)
         codex_config.check_project(folder)
     if args.action == 'new':
         if folder.exists() or profile.exists():

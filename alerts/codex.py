@@ -27,6 +27,27 @@ def goal_origin(goal, uid, pilot):
     return Goal(goal['status'], ('pilot:' if pilot else 'goal:') + digest)
 
 
+async def command_origin(call, uid):
+    """Certains catalogues Codex transmettent /goal avec arguments comme texte."""
+    cursor = None
+    while True:
+        page = await call('thread/turns/list', threadId=uid, sortDirection='desc',
+                          cursor=cursor, limit=3, itemsView='full', deferImages=True)
+        for turn in page['data']:
+            for item in reversed(turn['items']):
+                if item['type'] != 'userMessage':
+                    continue
+                text = next((p['text'] for p in item['content'] if p['type'] == 'text'), '')
+                if text.lstrip().startswith('/goal ') and GOAL.match(text):
+                    digest = hashlib.sha256(f"{uid}:{turn['id']}".encode()).hexdigest()
+                    return Goal('command', 'command:' + digest)
+                if START.match(text):
+                    return 'orchestrator'
+        cursor = page.get('nextCursor')
+        if not cursor:
+            return 'foreign'
+
+
 def ticket(event_id):
     return f'Project Pilot [{event_id}] — Vérification uniquement. Sans accord du hook, ne rien faire.'
 
@@ -69,33 +90,25 @@ async def inspect(ws, row, root, receiving=None, *, check_skill=False):
     if not target(thread, row, root):
         return 'foreign'
     pilot = row['id'].startswith('pilot:')
-    if check_skill or row['id'].startswith(('pilot:', 'goal:')):
+    if check_skill or row['id'].startswith(('pilot:', 'goal:', 'command:')):
         try:
             goal = (await call('thread/goal/get', threadId=uid))['goal']
         except KeyError:
             # Ancien daemon sans /goal. Garder la preuve classique seulement.
             goal = None
         origin = goal_origin(goal, uid, pilot)
+        if goal is None and not pilot:
+            origin = await command_origin(call, uid)
         if not check_skill:
-            if origin != Goal('complete', row['id']) or row['kind'] != 'DONE':
+            if row['kind'] != 'DONE' or origin not in (
+                    Goal('complete', row['id']), Goal('command', row['id'])):
                 return 'stale'
             return 'outgoing'
         if origin:
             return origin
         if pilot:
             return 'foreign'
-        if row.get('classic'):
-            return 'orchestrator'
-        turns = (await call('thread/turns/list', threadId=uid, sortDirection='asc',
-                            limit=3, itemsView='full'))['data']
-        for turn in turns:
-            for item in turn['items']:
-                if item['type'] != 'userMessage':
-                    continue
-                for part in item['content']:
-                    if part['type'] == 'text' and START.match(part['text']):
-                        return 'orchestrator'
-        return 'foreign'
+        return 'orchestrator' if row.get('classic') else await command_origin(call, uid)
     if row['kind'] != 'CONSENT' or not row['operation']:
         return 'outgoing'
     status = thread['status']['type']

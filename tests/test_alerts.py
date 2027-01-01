@@ -263,6 +263,8 @@ class Alerts(unittest.TestCase):
         for mode in ('new','open','start'):
             args = command(self.cfg, 'codex', 'Atlas', self.root/'.worktrees/Atlas', mode)
             self.assertIn('unix://', args)
+            self.assertIn('agents.max_concurrent_threads_per_session=20', args)
+            self.assertIn('agents.max_depth=1', args)
             self.assertEqual(args[args.index('--cd')+1], str(self.root / 'Atlas'))
             self.assertNotIn('--add-dir', args)
             self.assertIn('workspace-write', args)
@@ -441,6 +443,27 @@ class Routing(unittest.TestCase):
             self.assertEqual(read(), 'foreign')
         with patch.dict(item, type='agentMessage'):
             self.assertEqual(read(), 'foreign')
+
+    def test_literal_goal_when_tui_does_not_create_native_goal(self):
+        self.replies['thread/goal/get'] = dict(goal=None)
+        self.row.update(kind='DONE', operation=None)
+        text = '/goal $autonomous-roadmap Termine la roadmap'
+        item = dict(type='userMessage', content=[dict(type='text', text=text)])
+        self.last['items'].append(item)
+        self.replies['thread/turns/list']['data'].append(
+            dict(id=uid(), items=[dict(type='userMessage', content=[dict(type='text', text='$orchestrator')])]))
+        origin = asyncio.run(codex.inspect(self, self.row, Path('/projects'), check_skill=True))
+        self.assertEqual(origin.status, 'command')
+        self.row.update(id=origin.key)
+        self.assertEqual(self.inspect(), 'outgoing')
+        with patch.dict(self.last, id=uid()):
+            self.assertEqual(self.inspect(), 'stale')
+        with patch.dict(item, type='agentMessage'):
+            self.assertEqual(self.inspect(), 'stale')
+        with patch.dict(self.row, kind='CONSENT'):
+            self.assertEqual(self.inspect(), 'stale')
+        with patch.dict(self.thread, parentThreadId=uid()):
+            self.assertEqual(self.inspect(), 'foreign')
 
     def test_goal_daemon_verification_before_delivery(self):
         goal = dict(threadId=self.row['thread'], objective='$autonomous-roadmap privé',

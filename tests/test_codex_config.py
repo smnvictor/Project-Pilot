@@ -69,6 +69,15 @@ max_concurrent_threads_per_session = 4
                 self.assertEqual((self.home / '.claude/skills' / skill.name).exists(),
                                  skill.name != 'autonomous-roadmap')
 
+    def test_missing_shared_config_requires_sync(self):
+        with self.assertRaisesRegex(ValueError, 'project sync'):
+            cfg.check_overrides(self.path, synced=True)
+        self.path.write_text('approval_policy = "on-request"')
+        with self.assertRaisesRegex(ValueError, 'project sync'):
+            cfg.check_overrides(self.path, synced=True)
+        self.sync()
+        cfg.check_overrides(self.path, synced=True)
+
     def test_dotted_and_multiline(self):
         source = '''note = """
 [agents]

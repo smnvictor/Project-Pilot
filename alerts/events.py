@@ -133,7 +133,7 @@ def identify(payload, root, claude=None):
         classic = any(START.match(msg) for msg in messages)
         origin = codex.origin(thread, path.name, root, kind, classic, pilot)
         if isinstance(origin, codex.Goal):
-            if kind != 'DONE' or origin.status != 'complete':
+            if kind != 'DONE' or origin.status not in ('complete', 'command'):
                 return
             key = origin.key
         elif (pilot or any(GOAL.match(msg) for msg in messages)
