@@ -1,13 +1,30 @@
 """Lecture du daemon existant via son socket Unix. Aucune reprise implicite."""
 import asyncio
+from dataclasses import dataclass
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import subprocess as sp
 
-from alerts.events import START, parse, snapshot
-from engines import NOTIFY
+from alerts.events import GOAL, START, parse, snapshot
+from engines import NOTIFY, ROOT
+
+
+@dataclass(frozen=True)
+class Goal:
+    status: str
+    key: str
+
+
+def goal_origin(goal, uid, pilot):
+    if (not goal or goal['threadId'] != uid or type(goal['createdAt']) is not int
+            or not goal['objective'].strip() or not (pilot or GOAL.match(goal['objective']))):
+        return
+    # Stable après compression et entre tours. Ne pas conserver le texte du mandat.
+    digest = hashlib.sha256(f"{uid}:{goal['createdAt']}".encode()).hexdigest()
+    return Goal(goal['status'], ('pilot:' if pilot else 'goal:') + digest)
 
 
 def ticket(event_id):
@@ -21,7 +38,12 @@ def approval(row):
 
 
 def target(thread, row, root):
-    return (thread['id'] == row['thread'] and thread['cwd'] == str(root / row['project'])
+    path = root / row['project']
+    if row['id'].startswith('pilot:'):
+        if row['kind'] != 'DONE' or row['project'] != ROOT.name:
+            return False
+        path = ROOT
+    return (thread['id'] == row['thread'] and thread['cwd'] == str(path)
             and thread['parentThreadId'] is None and thread['agentRole'] is None
             and thread['source'] in ('cli', 'vscode', 'appServer')
             and not thread['ephemeral'])
@@ -46,7 +68,24 @@ async def inspect(ws, row, root, receiving=None, *, check_skill=False):
     thread = (await call('thread/read', threadId=uid))['thread']
     if not target(thread, row, root):
         return 'foreign'
-    if check_skill:
+    pilot = row['id'].startswith('pilot:')
+    if check_skill or row['id'].startswith(('pilot:', 'goal:')):
+        try:
+            goal = (await call('thread/goal/get', threadId=uid))['goal']
+        except KeyError:
+            # Ancien daemon sans /goal. Garder la preuve classique seulement.
+            goal = None
+        origin = goal_origin(goal, uid, pilot)
+        if not check_skill:
+            if origin != Goal('complete', row['id']) or row['kind'] != 'DONE':
+                return 'stale'
+            return 'outgoing'
+        if origin:
+            return origin
+        if pilot:
+            return 'foreign'
+        if row.get('classic'):
+            return 'orchestrator'
         turns = (await call('thread/turns/list', threadId=uid, sortDirection='asc',
                             limit=3, itemsView='full'))['data']
         for turn in turns:
@@ -100,9 +139,10 @@ async def check(row, root, receiving, check_skill=False):
         return await inspect(ws, row, root, receiving, check_skill=check_skill)
 
 
-def started_with_skill(thread, project, root):
-    row = dict(thread=thread, project=project)
-    return inspect_thread(row, root, check_skill=True) == 'orchestrator'
+def origin(thread, project, root, kind, classic, pilot):
+    row = dict(thread=thread, project=project, kind=kind, classic=classic,
+               id='pilot:' if pilot else '')
+    return inspect_thread(row, root, check_skill=True)
 
 
 def inspect_thread(row, root, receiving=None, *, check_skill=False):
