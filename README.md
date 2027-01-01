@@ -22,7 +22,11 @@ In Codex Remote, open one VPS folder per repository, such as `~/projects/Atlas`.
 
 [Install Project Pilot on your VPS and resume work on your iPhone](docs/setup.md)
 
-## From connection to orchestration
+## Optional autonomous mode in Codex
+
+Interactive approval remains the default. To delegate technical closure through the roadmap, use [one /goal command](docs/commandes.md#autonomous-roadmap). The orchestrator queues independent work dynamically, up to 20 simultaneous Codex workers per session, pushes only dev and opens one final PR. Merging and deployment each require explicit authorization. With Telegram enabled, only the final completion status is sent.
+
+## Interactive workflow
 
 ```mermaid
 flowchart TD
@@ -103,7 +107,11 @@ Dans Codex Remote, ouvre un dossier du VPS par dépôt, par exemple `~/projects/
 
 [Installer Project Pilot sur le VPS et reprendre un projet sur iPhone](docs/setup.md#user-content-fr)
 
-## De la connexion à l’orchestration
+## Mode autonome facultatif dans Codex
+
+Le parcours interactif reste le choix par défaut. Pour déléguer la clôture technique jusqu’à la fin de la roadmap, utilise [une seule commande /goal](docs/commandes.md#user-content-roadmap-autonome). L’orchestrateur répartit les tâches indépendantes selon les ressources, dans la limite de 20 workers Codex simultanés par session, pousse uniquement dev et ouvre une PR finale. Fusion et déploiement exigent chacun un mandat explicite. Avec Telegram activé, seul le statut de fin est envoyé.
+
+## Parcours interactif
 
 ```mermaid
 flowchart TD
