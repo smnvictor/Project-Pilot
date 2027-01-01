@@ -9,6 +9,12 @@
 
 Run several tasks in parallel from one main conversation per project. Your code and agents stay on the VPS even when your PC is off. On a PC, connect with `ssh pilot` over Tailscale. On an iPhone, choose how you want to work.
 
+| Codex skill | When to use it |
+|---|---|
+| `$project-init` | Define the project scope and prepare the roadmap. |
+| `$orchestrator` | Work through the roadmap with your approval at each step (default). |
+| `/goal $autonomous-roadmap …` | Complete the roadmap under [your initial instructions](docs/commandes.md#autonomous-roadmap), without approval at each step. |
+
 | On iPhone | How to start Project Pilot |
 |---|---|
 | [Termius](docs/setup.md#termius) · SSH over Tailscale | Run `project new Atlas` to create a project or `project open Atlas` to return to its tmux session. |
@@ -93,6 +99,12 @@ The [complete command guide](docs/commandes.md) covers **every Project Pilot com
 <h3 align="center"><a href="#user-content-en">English</a> &nbsp;·&nbsp; <a href="#user-content-fr">Français</a></h3>
 
 Un projet, une conversation principale, plusieurs missions en parallèle. Le code et les agents restent sur le VPS, même quand ton PC est éteint. Sur PC, utilise `ssh pilot` via Tailscale. Sur iPhone, choisis ton interface.
+
+| Skill Codex | Quand l’utiliser |
+|---|---|
+| `$project-init` | Cadrer le projet et préparer la roadmap. |
+| `$orchestrator` | Avancer avec ta validation à chaque étape (mode par défaut). |
+| `/goal $autonomous-roadmap …` | Terminer la roadmap selon [ton mandat initial](docs/commandes.md#user-content-roadmap-autonome), sans GO intermédiaire. |
 
 | Sur iPhone | Pour lancer Project Pilot |
 |---|---|
