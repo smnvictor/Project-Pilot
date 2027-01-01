@@ -36,6 +36,7 @@ class RestoreTimers(unittest.TestCase):
     def command(self, argv, **kwargs):
         if '/usr/bin/install' in argv:
             argv[-1].write_bytes(argv[-2].read_bytes())
+            argv[-1].chmod(int(argv[argv.index('-m') + 1], 8))
 
     def query(self, *args):
         if 'show-user' in args:
